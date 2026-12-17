@@ -275,6 +275,18 @@ abstract final class AppStrings {
     ar: 'السرعة',
     en: 'Speed',
   );
+  static const stepGuideBtn = LocalizedText(
+    ar: 'شرح الخطوة',
+    en: 'Step Guide',
+  );
+  static const autoShortLabel = LocalizedText(
+    ar: 'تلقائي',
+    en: 'Auto',
+  );
+  static const caCompactIdle = LocalizedText(
+    ar: 'جهة موثوقة',
+    en: 'Trusted CA',
+  );
 
   // Speed Comparison Modal
   static const modalTitle = LocalizedText(

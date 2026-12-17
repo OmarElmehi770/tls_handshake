@@ -11,6 +11,7 @@ import 'package:tls_handshake/ui/features/simulation/widgets/key_vault_badge.dar
 enum NetworkNodeType { browser, server, ca }
 
 /// Visual node card for Browser (Client), Web Server, or Certificate Authority.
+/// Supports [compact] mode for the vertical mobile stage.
 class NetworkNode extends StatelessWidget {
   const NetworkNode({
     super.key,
@@ -25,6 +26,7 @@ class NetworkNode extends StatelessWidget {
     this.isCaScanning = false,
     this.isCaVerifiedFlash = false,
     this.isSyncedCommonKey = false,
+    this.compact = false,
   });
 
   final NetworkNodeType type;
@@ -38,6 +40,7 @@ class NetworkNode extends StatelessWidget {
   final bool isCaScanning;
   final bool isCaVerifiedFlash;
   final bool isSyncedCommonKey;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -69,6 +72,7 @@ class NetworkNode extends StatelessWidget {
           : (isDanger
               ? AppColors.danger.withValues(alpha: 0.14)
               : AppColors.publicKey.withValues(alpha: 0.1)),
+      padding: EdgeInsets.all(compact ? 9 : 11),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -79,28 +83,31 @@ class NetworkNode extends StatelessWidget {
             title: AppStrings.browserTitle.resolve(language),
             subtitle: AppStrings.browserSubtitle.resolve(language),
             language: language,
+            compact: compact,
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: compact ? 6 : 8),
           _BrowserAddressBar(
             isHttps: isBrowserHttps,
             isVerified: isBrowserVerified,
             isDanger: isDanger,
             ambientValue: ambientValue,
             language: language,
+            compact: compact,
           ),
           if (stepNumber == 5 && stepProgress < 0.62) ...[
-            const SizedBox(height: 8),
+            SizedBox(height: compact ? 6 : 8),
             _ClientKeyLockingBox(
               stepProgress: stepProgress,
               language: language,
             ),
           ],
-          const SizedBox(height: 8),
+          SizedBox(height: compact ? 6 : 8),
           KeyVault(
             items: vaultItems,
             ambientValue: ambientValue,
             language: language,
             isSyncedPulse: isSyncedCommonKey,
+            compact: compact,
           ),
         ],
       ),
@@ -118,6 +125,7 @@ class NetworkNode extends StatelessWidget {
       glowColor: isSyncedCommonKey
           ? AppColors.commonKey.withValues(alpha: 0.18 + 0.14 * pulseWave)
           : AppColors.privateKey.withValues(alpha: 0.1),
+      padding: EdgeInsets.all(compact ? 9 : 11),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -128,20 +136,22 @@ class NetworkNode extends StatelessWidget {
             title: AppStrings.serverTitle.resolve(language),
             subtitle: AppStrings.serverSubtitle.resolve(language),
             language: language,
+            compact: compact,
           ),
           if (stepNumber == 6 && stepProgress < 0.78) ...[
-            const SizedBox(height: 8),
+            SizedBox(height: compact ? 6 : 8),
             _ServerKeyUnlockBox(
               stepProgress: stepProgress,
               language: language,
             ),
           ],
-          const SizedBox(height: 8),
+          SizedBox(height: compact ? 6 : 8),
           KeyVault(
             items: vaultItems,
             ambientValue: ambientValue,
             language: language,
             isSyncedPulse: isSyncedCommonKey,
+            compact: compact,
           ),
         ],
       ),
@@ -150,6 +160,7 @@ class NetworkNode extends StatelessWidget {
 
   Widget _buildCaCard() {
     final active = stepNumber == 4;
+    final showExpandedCa = !compact || stepNumber == 3 || stepNumber == 4;
     final borderColor = isCaVerifiedFlash
         ? AppColors.commonKey
         : (active
@@ -163,7 +174,10 @@ class NetworkNode extends StatelessWidget {
           : (active
               ? AppColors.certificate.withValues(alpha: 0.24)
               : AppColors.certificate.withValues(alpha: 0.08)),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 10 : 12,
+        vertical: compact ? 7 : 10,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -171,18 +185,18 @@ class NetworkNode extends StatelessWidget {
           Row(
             children: [
               Container(
-                width: 30,
-                height: 30,
+                width: compact ? 26 : 30,
+                height: compact ? 26 : 30,
                 decoration: BoxDecoration(
                   color: AppColors.certificate.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: AppColors.certificate.withValues(alpha: 0.6),
                   ),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.verified_user_rounded,
-                  size: 17,
+                  size: compact ? 15 : 17,
                   color: AppColors.certificate,
                 ),
               ),
@@ -198,134 +212,159 @@ class NetworkNode extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppFonts.ui(
                         language,
-                        fontSize: 12.5,
+                        fontSize: compact ? 12 : 12.5,
                         fontWeight: FontWeight.w800,
                         color: AppColors.textPrimary,
                       ),
                     ),
-                    Text(
-                      AppStrings.caSubtitle.resolve(language),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppFonts.ui(
-                        language,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.certificate,
+                    if (!compact)
+                      Text(
+                        AppStrings.caSubtitle.resolve(language),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFonts.ui(
+                          language,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.certificate,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
+              if (compact && !showExpandedCa)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceDeep,
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(
+                      color: AppColors.certificate.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Text(
+                    AppStrings.caCompactIdle.resolve(language),
+                    style: AppFonts.ui(
+                      language,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.certificate,
+                    ),
+                  ),
+                ),
             ],
           ),
-          const SizedBox(height: 6),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 240),
-            child: isCaScanning
-                ? Container(
-                    key: const ValueKey('ca_scanning'),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: AppColors.certificate.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: AppColors.certificate.withValues(alpha: 0.7),
+          if (showExpandedCa) ...[
+            const SizedBox(height: 6),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 240),
+              child: isCaScanning
+                  ? Container(
+                      key: const ValueKey('ca_scanning'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
                       ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        // Driven by ambientValue so global Pause freezes rotation cleanly.
-                        Transform.rotate(
-                          angle: ambientValue * 10 * math.pi,
-                          child: const Icon(
-                            Icons.sync_rounded,
-                            size: 14,
-                            color: AppColors.certificate,
-                          ),
+                      decoration: BoxDecoration(
+                        color: AppColors.certificate.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: AppColors.certificate.withValues(alpha: 0.7),
                         ),
-                        const SizedBox(width: 7),
-                        Flexible(
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Transform.rotate(
+                            angle: ambientValue * 10 * math.pi,
+                            child: const Icon(
+                              Icons.sync_rounded,
+                              size: 14,
+                              color: AppColors.certificate,
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          Flexible(
+                            child: Text(
+                              AppStrings.caScanningNotice.resolve(language),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppFonts.ui(
+                                language,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : isCaVerifiedFlash
+                      ? Container(
+                          key: const ValueKey('ca_verified'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.commonKey.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppColors.commonKey),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.check_circle_rounded,
+                                size: 14,
+                                color: AppColors.commonKey,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  AppStrings.caVerifiedNotice.resolve(language),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppFonts.ui(
+                                    language,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.commonKey,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : Container(
+                          key: const ValueKey('ca_idle'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceDeep,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: AppColors.border.withValues(alpha: 0.7),
+                            ),
+                          ),
                           child: Text(
-                            AppStrings.caScanningNotice.resolve(language),
+                            AppStrings.caIdleNotice.resolve(language),
+                            textAlign: TextAlign.center,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppFonts.ui(
                               language,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
+                              fontSize: 10,
+                              color: AppColors.textSecondary,
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                  )
-                : isCaVerifiedFlash
-                    ? Container(
-                        key: const ValueKey('ca_verified'),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.commonKey.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppColors.commonKey),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(
-                              Icons.check_circle_rounded,
-                              size: 14,
-                              color: AppColors.commonKey,
-                            ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                AppStrings.caVerifiedNotice.resolve(language),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppFonts.ui(
-                                  language,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.commonKey,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    : Container(
-                        key: const ValueKey('ca_idle'),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceDeep,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: AppColors.border.withValues(alpha: 0.7),
-                          ),
-                        ),
-                        child: Text(
-                          AppStrings.caIdleNotice.resolve(language),
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppFonts.ui(
-                            language,
-                            fontSize: 10,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ),
-          ),
+            ),
+          ],
         ],
       ),
     );
@@ -379,6 +418,7 @@ class _NodeHeader extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.language,
+    this.compact = false,
   });
 
   final IconData icon;
@@ -386,51 +426,80 @@ class _NodeHeader extends StatelessWidget {
   final String title;
   final String subtitle;
   final AppLanguage language;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
         Container(
-          width: 34,
-          height: 34,
+          width: compact ? 28 : 34,
+          height: compact ? 28 : 34,
           decoration: BoxDecoration(
             color: accent.withValues(alpha: 0.16),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(compact ? 8 : 10),
             border: Border.all(color: accent.withValues(alpha: 0.55)),
           ),
-          child: Icon(icon, size: 19, color: accent),
+          child: Icon(icon, size: compact ? 16 : 19, color: accent),
         ),
-        const SizedBox(width: 9),
+        const SizedBox(width: 8),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppFonts.ui(
-                  language,
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
+          child: compact
+              ? Row(
+                  children: [
+                    Text(
+                      title,
+                      style: AppFonts.ui(
+                        language,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFonts.ui(
+                          language,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: accent,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFonts.ui(
+                        language,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppFonts.ui(
+                        language,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: accent,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppFonts.ui(
-                  language,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: accent,
-                ),
-              ),
-            ],
-          ),
         ),
       ],
     );
@@ -444,6 +513,7 @@ class _BrowserAddressBar extends StatelessWidget {
     required this.isDanger,
     required this.ambientValue,
     required this.language,
+    this.compact = false,
   });
 
   final bool isHttps;
@@ -451,6 +521,7 @@ class _BrowserAddressBar extends StatelessWidget {
   final bool isDanger;
   final double ambientValue;
   final AppLanguage language;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -467,7 +538,10 @@ class _BrowserAddressBar extends StatelessWidget {
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      padding: EdgeInsets.symmetric(
+        horizontal: 8,
+        vertical: compact ? 4 : 5,
+      ),
       decoration: BoxDecoration(
         color: isVerified
             ? AppColors.commonKey.withValues(alpha: 0.14)
@@ -549,7 +623,7 @@ class _ClientKeyLockingBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final isLocked = stepProgress >= 0.28;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         color: (isLocked ? AppColors.publicKey : AppColors.commonKey)
             .withValues(alpha: 0.14),
@@ -562,7 +636,7 @@ class _ClientKeyLockingBox extends StatelessWidget {
         children: [
           Icon(
             isLocked ? Icons.lock_rounded : Icons.auto_awesome_rounded,
-            size: 15,
+            size: 14,
             color: isLocked ? AppColors.publicKey : AppColors.commonKey,
           ),
           const SizedBox(width: 6),
@@ -602,7 +676,7 @@ class _ServerKeyUnlockBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final isUnlocked = stepProgress >= 0.44;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         color: (isUnlocked ? AppColors.commonKey : AppColors.privateKey)
             .withValues(alpha: 0.15),
@@ -615,7 +689,7 @@ class _ServerKeyUnlockBox extends StatelessWidget {
         children: [
           Icon(
             isUnlocked ? Icons.lock_open_rounded : Icons.vpn_key_rounded,
-            size: 15,
+            size: 14,
             color: isUnlocked ? AppColors.commonKey : AppColors.privateKey,
           ),
           const SizedBox(width: 6),

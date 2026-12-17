@@ -16,6 +16,7 @@ class HackerOverlay extends StatelessWidget {
     required this.ambientValue,
     required this.inspection,
     required this.language,
+    this.compact = false,
   });
 
   final int stepNumber;
@@ -23,6 +24,7 @@ class HackerOverlay extends StatelessWidget {
   final double ambientValue;
   final HackerInspection inspection;
   final AppLanguage language;
+  final bool compact;
 
   static const List<String> _gibberishCycle = [
     '***###@@@  x8#k2!pQ',
@@ -51,19 +53,22 @@ class HackerOverlay extends StatelessWidget {
     // Subtle horizontal shake tied to stepProgress (freezes when paused).
     double shakeDx = 0;
     if (stepNumber == 5 && isTriggered && stepProgress < 0.96) {
-      shakeDx = math.sin(stepProgress * 36 * math.pi) * 3.5;
+      shakeDx = math.sin(stepProgress * 36 * math.pi) * (compact ? 2.5 : 3.5);
     }
 
     return Transform.translate(
       offset: Offset(shakeDx, 0),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 240),
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 11,
+          vertical: compact ? 7 : 9,
+        ),
         decoration: BoxDecoration(
           color: isDangerAlert
               ? AppColors.danger.withValues(alpha: 0.14 + 0.08 * pulse)
               : AppColors.surface.withValues(alpha: 0.95),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(compact ? 12 : 14),
           border: Border.all(
             color: isDangerAlert
                 ? AppColors.danger.withValues(alpha: 0.7 + 0.3 * pulse)
@@ -91,11 +96,11 @@ class HackerOverlay extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  width: 26,
-                  height: 26,
+                  width: compact ? 22 : 26,
+                  height: compact ? 22 : 26,
                   decoration: BoxDecoration(
                     color: severityColor.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(7),
                   ),
                   child: Icon(
                     isDangerAlert
@@ -104,11 +109,11 @@ class HackerOverlay extends StatelessWidget {
                                 isTriggered
                             ? Icons.visibility_off_rounded
                             : Icons.remove_red_eye_outlined),
-                    size: 16,
+                    size: compact ? 13 : 16,
                     color: severityColor,
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 5),
                 Expanded(
                   flex: 3,
                   child: Text(
@@ -117,18 +122,20 @@ class HackerOverlay extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppFonts.ui(
                       language,
-                      fontSize: 11,
+                      fontSize: compact ? 10 : 11,
                       fontWeight: FontWeight.w800,
                       color: AppColors.textPrimary,
                     ),
                   ),
                 ),
-                const SizedBox(width: 5),
+                const SizedBox(width: 4),
                 Flexible(
-                  flex: 2,
+                  flex: 3,
                   child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: compact ? 5 : 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: severityColor.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(6),
@@ -144,7 +151,7 @@ class HackerOverlay extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppFonts.ui(
                         language,
-                        fontSize: 9.5,
+                        fontSize: compact ? 8.5 : 9.5,
                         fontWeight: FontWeight.w700,
                         color: severityColor,
                       ),
@@ -153,9 +160,12 @@ class HackerOverlay extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            SizedBox(height: compact ? 5 : 6),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 7 : 9,
+                vertical: compact ? 4 : 6,
+              ),
               decoration: BoxDecoration(
                 color: AppColors.surfaceDeep,
                 borderRadius: BorderRadius.circular(8),
@@ -171,10 +181,10 @@ class HackerOverlay extends StatelessWidget {
                         : (stepNumber == 5 && isTriggered
                             ? Icons.lock_rounded
                             : Icons.terminal_rounded),
-                    size: 14,
+                    size: compact ? 12 : 14,
                     color: severityColor,
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 5),
                   Expanded(
                     child: Text(
                       displayedPayload,
@@ -182,13 +192,13 @@ class HackerOverlay extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: (stepNumber == 1 || stepNumber == 7) && isTriggered
                           ? AppFonts.mono(
-                              fontSize: 11,
+                              fontSize: compact ? 10 : 11,
                               fontWeight: FontWeight.w700,
                               color: severityColor,
                             )
                           : AppFonts.ui(
                               language,
-                              fontSize: 10.5,
+                              fontSize: compact ? 9.5 : 10.5,
                               fontWeight: FontWeight.w700,
                               color: isTriggered
                                   ? severityColor
@@ -199,7 +209,7 @@ class HackerOverlay extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 4),
+            SizedBox(height: compact ? 3 : 4),
             Text(
               isTriggered
                   ? inspection.headline.resolve(language)
@@ -208,7 +218,7 @@ class HackerOverlay extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: AppFonts.ui(
                 language,
-                fontSize: 10.5,
+                fontSize: compact ? 9.5 : 10.5,
                 fontWeight: FontWeight.w700,
                 color: isTriggered ? severityColor : AppColors.textSecondary,
               ),

@@ -15,12 +15,14 @@ class KeyVault extends StatelessWidget {
     required this.ambientValue,
     required this.language,
     this.isSyncedPulse = false,
+    this.compact = false,
   });
 
   final List<VaultItem> items;
   final double ambientValue;
   final AppLanguage language;
   final bool isSyncedPulse;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -29,10 +31,10 @@ class KeyVault extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
       width: double.infinity,
-      padding: const EdgeInsets.all(8),
+      padding: EdgeInsets.all(compact ? 6 : 8),
       decoration: BoxDecoration(
         color: AppColors.surfaceDeep,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(compact ? 10 : 12),
         border: Border.all(
           color: isSyncedPulse
               ? AppColors.commonKey.withValues(alpha: 0.45 + 0.45 * pulseWave)
@@ -58,7 +60,7 @@ class KeyVault extends StatelessWidget {
             children: [
               Icon(
                 Icons.inventory_2_rounded,
-                size: 13,
+                size: compact ? 12 : 13,
                 color: isSyncedPulse
                     ? AppColors.commonKey
                     : AppColors.textSecondary,
@@ -71,7 +73,7 @@ class KeyVault extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: AppFonts.ui(
                     language,
-                    fontSize: 10.5,
+                    fontSize: compact ? 10 : 10.5,
                     fontWeight: FontWeight.w700,
                     color: isSyncedPulse
                         ? AppColors.commonKey
@@ -81,20 +83,35 @@ class KeyVault extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          SizedBox(height: compact ? 4 : 6),
           if (items.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: EdgeInsets.symmetric(vertical: compact ? 3 : 8),
               child: Center(
                 child: Text(
                   AppStrings.vaultEmpty.resolve(language),
                   style: AppFonts.ui(
                     language,
-                    fontSize: 11,
+                    fontSize: compact ? 10 : 11,
                     color: AppColors.textSecondary.withValues(alpha: 0.7),
                   ),
                 ),
               ),
+            )
+          else if (compact)
+            Wrap(
+              spacing: 6,
+              runSpacing: 5,
+              children: [
+                for (final item in items)
+                  KeyVaultBadge(
+                    key: ValueKey('compact_${item.id}'),
+                    item: item,
+                    ambientValue: ambientValue,
+                    language: language,
+                    compact: true,
+                  ),
+              ],
             )
           else
             Column(
@@ -124,11 +141,13 @@ class KeyVaultBadge extends StatelessWidget {
     required this.item,
     required this.ambientValue,
     required this.language,
+    this.compact = false,
   });
 
   final VaultItem item;
   final double ambientValue;
   final AppLanguage language;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -155,89 +174,139 @@ class KeyVaultBadge extends StatelessWidget {
       child: Tooltip(
         message: item.tooltip,
         waitDuration: const Duration(milliseconds: 200),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: item.isPulsing ? 0.18 : 0.11),
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(
-              color: accent.withValues(
-                alpha: item.isPulsing ? (0.65 + 0.3 * pulseWave) : 0.65,
-              ),
-              width: item.isPulsing || item.isNewHighlight ? 1.4 : 1,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: accent.withValues(alpha: activeGlow),
-                blurRadius: item.isPulsing ? 12 : 8,
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 22,
-                height: 22,
+        child: compact
+            ? Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                 decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(6),
+                  color: accent.withValues(alpha: item.isPulsing ? 0.18 : 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: accent.withValues(
+                      alpha: item.isPulsing ? (0.65 + 0.3 * pulseWave) : 0.65,
+                    ),
+                    width: item.isPulsing || item.isNewHighlight ? 1.4 : 1,
+                  ),
                 ),
-                child: Icon(
-                  item.type.icon,
-                  size: 13,
-                  color: accent,
-                ),
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      item.primaryLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppFonts.ui(
-                        language,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                    Icon(item.type.icon, size: 12, color: accent),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        item.primaryLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFonts.ui(
+                          language,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                     ),
-                    Text(
-                      item.secondaryLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppFonts.ui(
-                        language,
-                        fontSize: 9.5,
-                        color: item.isVerified
-                            ? AppColors.commonKey
-                            : AppColors.textSecondary,
-                        fontWeight: item.isVerified
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                    if (item.isLocked) ...[
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.lock_rounded,
+                        size: 11,
+                        color: AppColors.privateKey,
                       ),
+                    ] else if (item.isVerified) ...[
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.verified_rounded,
+                        size: 11,
+                        color: AppColors.commonKey,
+                      ),
+                    ],
+                  ],
+                ),
+              )
+            : Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: item.isPulsing ? 0.18 : 0.11),
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(
+                    color: accent.withValues(
+                      alpha: item.isPulsing ? (0.65 + 0.3 * pulseWave) : 0.65,
+                    ),
+                    width: item.isPulsing || item.isNewHighlight ? 1.4 : 1,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: accent.withValues(alpha: activeGlow),
+                      blurRadius: item.isPulsing ? 12 : 8,
                     ),
                   ],
                 ),
-              ),
-              if (item.isLocked)
-                const Icon(
-                  Icons.lock_rounded,
-                  size: 14,
-                  color: AppColors.privateKey,
-                )
-              else if (item.isVerified)
-                const Icon(
-                  Icons.verified_rounded,
-                  size: 14,
-                  color: AppColors.commonKey,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Icon(
+                        item.type.icon,
+                        size: 13,
+                        color: accent,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            item.primaryLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppFonts.ui(
+                              language,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            item.secondaryLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppFonts.ui(
+                              language,
+                              fontSize: 9.5,
+                              color: item.isVerified
+                                  ? AppColors.commonKey
+                                  : AppColors.textSecondary,
+                              fontWeight: item.isVerified
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (item.isLocked)
+                      const Icon(
+                        Icons.lock_rounded,
+                        size: 14,
+                        color: AppColors.privateKey,
+                      )
+                    else if (item.isVerified)
+                      const Icon(
+                        Icons.verified_rounded,
+                        size: 14,
+                        color: AppColors.commonKey,
+                      ),
+                  ],
                 ),
-            ],
-          ),
-        ),
+              ),
       ),
     );
   }

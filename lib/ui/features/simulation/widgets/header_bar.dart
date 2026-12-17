@@ -4,8 +4,8 @@ import 'package:tls_handshake/domain/models/app_language.dart';
 import 'package:tls_handshake/domain/models/simulation_step.dart';
 import 'package:tls_handshake/ui/core/theme/app_theme.dart';
 
-/// Top application header displaying lesson title, color legend, and the
-/// AR/EN language toggle pill.
+/// Top application header displaying lesson title, color legend (on wide
+/// screens), and the AR/EN language toggle pill.
 class HeaderBar extends StatelessWidget {
   const HeaderBar({
     super.key,
@@ -22,36 +22,40 @@ class HeaderBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final stageColor = currentStep.stage.accentColor;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.surface.withValues(alpha: 0.95),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border, width: 1.2),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final showLegend = constraints.maxWidth >= 1040;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isMobile = constraints.maxWidth < 600;
+        final showLegend = constraints.maxWidth >= 1040;
 
-          return Row(
+        return Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: isMobile ? 10 : 14,
+            vertical: isMobile ? 8 : 10,
+          ),
+          decoration: BoxDecoration(
+            color: AppColors.surface.withValues(alpha: 0.95),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.border, width: 1.2),
+          ),
+          child: Row(
             children: [
               Container(
-                width: 36,
-                height: 36,
+                width: isMobile ? 30 : 36,
+                height: isMobile ? 30 : 36,
                 decoration: BoxDecoration(
                   color: stageColor.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(isMobile ? 9 : 11),
                   border: Border.all(color: stageColor.withValues(alpha: 0.65)),
                 ),
                 child: Icon(
                   currentStep.stepNumber == 1
                       ? Icons.no_encryption_rounded
                       : Icons.https_rounded,
-                  size: 20,
+                  size: isMobile ? 17 : 20,
                   color: stageColor,
                 ),
               ),
-              const SizedBox(width: 10),
+              SizedBox(width: isMobile ? 8 : 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -59,13 +63,14 @@ class HeaderBar extends StatelessWidget {
                   children: [
                     Text(
                       AppStrings.appTitle.resolve(language),
-                      maxLines: 1,
+                      maxLines: isMobile ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppFonts.ui(
                         language,
-                        fontSize: 15,
+                        fontSize: isMobile ? 13.5 : 15,
                         fontWeight: FontWeight.w800,
                         color: AppColors.textPrimary,
+                        height: isMobile ? 1.22 : null,
                       ),
                     ),
                     Text(
@@ -77,7 +82,7 @@ class HeaderBar extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppFonts.ui(
                         language,
-                        fontSize: 11,
+                        fontSize: isMobile ? 10 : 11,
                         fontWeight: FontWeight.w600,
                         color: AppColors.textSecondary,
                       ),
@@ -89,15 +94,16 @@ class HeaderBar extends StatelessWidget {
                 const SizedBox(width: 10),
                 _ColorLegendRow(language: language),
               ],
-              const SizedBox(width: 10),
+              SizedBox(width: isMobile ? 6 : 10),
               _LanguageSwitcher(
                 language: language,
                 onChanged: onLanguageChanged,
+                compact: isMobile,
               ),
             ],
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -106,18 +112,20 @@ class _LanguageSwitcher extends StatelessWidget {
   const _LanguageSwitcher({
     required this.language,
     required this.onChanged,
+    this.compact = false,
   });
 
   final AppLanguage language;
   final ValueChanged<AppLanguage> onChanged;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(3),
+      padding: EdgeInsets.all(compact ? 2.5 : 3),
       decoration: BoxDecoration(
         color: AppColors.surfaceDeep,
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(compact ? 9 : 11),
         border: Border.all(color: AppColors.border),
       ),
       child: Directionality(
@@ -129,12 +137,14 @@ class _LanguageSwitcher extends StatelessWidget {
               label: 'عربي',
               isSelected: language.isArabic,
               onTap: () => onChanged(AppLanguage.ar),
+              compact: compact,
             ),
-            const SizedBox(width: 3),
+            SizedBox(width: compact ? 2 : 3),
             _LanguageSegment(
               label: 'EN',
               isSelected: language.isEnglish,
               onTap: () => onChanged(AppLanguage.en),
+              compact: compact,
             ),
           ],
         ),
@@ -148,25 +158,30 @@ class _LanguageSegment extends StatelessWidget {
     required this.label,
     required this.isSelected,
     required this.onTap,
+    this.compact = false,
   });
 
   final String label;
   final bool isSelected;
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(7),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 7 : 10,
+          vertical: compact ? 4 : 5,
+        ),
         decoration: BoxDecoration(
           color: isSelected
               ? AppColors.publicKey.withValues(alpha: 0.22)
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(7),
           border: Border.all(
             color: isSelected
                 ? AppColors.publicKey.withValues(alpha: 0.8)
@@ -177,7 +192,7 @@ class _LanguageSegment extends StatelessWidget {
           label,
           style: AppFonts.ui(
             label == 'عربي' ? AppLanguage.ar : AppLanguage.en,
-            fontSize: 11.5,
+            fontSize: compact ? 10.5 : 11.5,
             fontWeight: FontWeight.w800,
             color: isSelected ? AppColors.publicKey : AppColors.textSecondary,
           ),

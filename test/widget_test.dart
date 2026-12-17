@@ -219,5 +219,75 @@ void main() {
       await tester.pump(const Duration(milliseconds: 4500));
       expect(find.text('Step 6 of 7'), findsOneWidget);
     });
+
+    testWidgets(
+        'renders dedicated Mobile Vertical Layout cleanly at 360x800 (AR) and 390x844 (EN)',
+        (tester) async {
+      // 1. Small Android phone 360x800 in Arabic (RTL)
+      final controller = await pumpApp(tester, const Size(360, 800));
+
+      expect(find.text('محاكي بروتوكول HTTPS / TLS'), findsOneWidget);
+      expect(find.text('جهة التصديق (CA)'), findsOneWidget);
+      expect(find.text('خادم الويب'), findsOneWidget);
+      expect(find.text('المتصفح'), findsOneWidget);
+      expect(find.text('المتطفل'), findsOneWidget);
+      expect(find.text('شرح الخطوة'), findsOneWidget);
+
+      // Verify vertical ordering: CA < Server < Hacker < Browser
+      final caY = tester.getTopLeft(find.text('جهة التصديق (CA)')).dy;
+      final serverY = tester.getTopLeft(find.text('خادم الويب')).dy;
+      final hackerY = tester.getTopLeft(find.text('المتطفل')).dy;
+      final browserY = tester.getTopLeft(find.text('المتصفح')).dy;
+      expect(caY, lessThan(serverY));
+      expect(serverY, lessThan(hackerY));
+      expect(hackerY, lessThan(browserY));
+
+      // Test Pause via mobile icon button & Spacebar resume
+      await tester.tap(find.byIcon(Icons.pause_rounded));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(controller.isPaused, isTrue);
+      expect(find.text('متوقف مؤقتاً'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(controller.isPaused, isFalse);
+
+      // Test speed cycler chip (1x -> 1.5x -> 0.5x)
+      await tester.tap(find.text('1x'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(controller.playbackSpeed, 1.5);
+      await tester.tap(find.text('1.5x'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(controller.playbackSpeed, 0.5);
+
+      // Walk through steps 3, 4, 5, 6, 7 on 360x800 in Arabic
+      for (final step in [3, 4, 5, 6, 7]) {
+        await tester.tap(find.text('$step'));
+        await tester.pump(const Duration(milliseconds: 2200));
+        expect(find.text('$step/7'), findsOneWidget);
+      }
+
+      // Open Step Guide bottom sheet
+      await tester.tap(find.text('شرح الخطوة'));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('الخطوة 7 من 7'), findsAtLeastNWidgets(1));
+      Navigator.of(tester.element(find.text('الخطوة 7 من 7').last)).pop();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      // 2. iPhone-sized 390x844 in English (LTR)
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.tap(find.text('EN'));
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(controller.language, AppLanguage.en);
+      expect(find.text('HTTPS / TLS Handshake Simulator'), findsOneWidget);
+      expect(find.text('Step Guide'), findsOneWidget);
+
+      for (final step in [1, 3, 4, 5, 6, 7]) {
+        await tester.tap(find.text('$step'));
+        await tester.pump(const Duration(milliseconds: 2200));
+        expect(find.text('$step/7'), findsOneWidget);
+      }
+    });
   });
 }

@@ -10,9 +10,10 @@ import 'package:tls_handshake/ui/features/simulation/widgets/hacker_overlay.dart
 import 'package:tls_handshake/ui/features/simulation/widgets/network_node.dart';
 import 'package:tls_handshake/ui/features/simulation/widgets/packet_animator.dart';
 
-/// Main interactive 3-node network diagram canvas (Browser, Web Server, CA)
-/// with animated wires, floating packets, live vaults, wire-tapping Hacker,
-/// and a translucent Paused indicator when frozen for classroom explanation.
+/// Main interactive 3-node network diagram canvas.
+/// Renders the classic horizontal 3-node diagram on desktop/tablet (`>= 900px`)
+/// and switches to a clean vertical stack with vertical packet flow on mobile
+/// (`< 900px`) so nothing overflows or clips horizontally.
 class StageCanvas extends StatelessWidget {
   const StageCanvas({
     super.key,
@@ -43,21 +44,28 @@ class StageCanvas extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(
         builder: (context, constraints) {
+          final isMobileViewport = MediaQuery.sizeOf(context).width < 900;
+          if (isMobileViewport) {
+            final verticalStage = _buildMobileVerticalStage();
+            if (constraints.hasBoundedHeight) {
+              return SingleChildScrollView(child: verticalStage);
+            }
+            return verticalStage;
+          }
+
           final double w = math.max(constraints.maxWidth, 580.0);
           final double h = math.max(constraints.maxHeight, 500.0);
 
           final Widget canvas = SizedBox(
             width: w,
             height: h,
-            child: _buildDiagram(w, h),
+            child: _buildDesktopDiagram(w, h),
           );
 
           if (constraints.maxWidth < 580 || constraints.maxHeight < 500) {
             return SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: SingleChildScrollView(
-                child: canvas,
-              ),
+              child: SingleChildScrollView(child: canvas),
             );
           }
           return canvas;
@@ -66,7 +74,186 @@ class StageCanvas extends StatelessWidget {
     );
   }
 
-  Widget _buildDiagram(double w, double h) {
+  Widget _buildMobileVerticalStage() {
+    final step = controller.currentStep;
+    final progress = controller.stepProgress;
+    final language = controller.language;
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: CustomPaint(
+            painter: _CyberGridPainter(accentColor: step.stage.accentColor),
+          ),
+        ),
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: step.stepNumber == 4 ? 22 : 10,
+              right: 10,
+              top: 10,
+              bottom: 10,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (controller.isPaused) ...[
+                  Directionality(
+                    textDirection: language.textDirection,
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: _PausedCanvasBadge(language: language),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+
+                // 1. Certificate Authority (CA) at the top
+                Directionality(
+                  textDirection: language.textDirection,
+                  child: NetworkNode(
+                    type: NetworkNodeType.ca,
+                    vaultItems: controller.caVaultItems,
+                    stepNumber: step.stepNumber,
+                    stepProgress: progress,
+                    ambientValue: ambientValue,
+                    language: language,
+                    isCaScanning: controller.isCaScanning,
+                    isCaVerifiedFlash: controller.isCaVerifiedFlash,
+                    compact: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+
+                // 2. Web Server
+                Directionality(
+                  textDirection: language.textDirection,
+                  child: NetworkNode(
+                    type: NetworkNodeType.server,
+                    vaultItems: controller.serverVaultItems,
+                    stepNumber: step.stepNumber,
+                    stepProgress: progress,
+                    ambientValue: ambientValue,
+                    language: language,
+                    isSyncedCommonKey: controller.isSyncedCommonKey,
+                    compact: true,
+                  ),
+                ),
+
+                // 3. Vertical Network Wire + Inline Hacker Overlay Corridor
+                SizedBox(
+                  height: 174,
+                  child: LayoutBuilder(
+                    builder: (context, corridor) {
+                      final cw = corridor.maxWidth;
+                      final ch = corridor.maxHeight;
+                      final wireX = (cw * 0.23).clamp(72.0, 118.0);
+                      final hackerLeft = math.max(wireX + 74.0, 146.0);
+                      final hackerWidth = math.max(120.0, cw - hackerLeft);
+
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Positioned.fill(
+                            child: CustomPaint(
+                              painter: MobileVerticalPathsPainter(
+                                wireX: wireX,
+                                hackerLeft: hackerLeft,
+                                stepNumber: step.stepNumber,
+                                stepProgress: progress,
+                                ambientValue: ambientValue,
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: hackerLeft,
+                            top: 0,
+                            bottom: 0,
+                            width: hackerWidth,
+                            child: Center(
+                              child: Directionality(
+                                textDirection: language.textDirection,
+                                child: HackerOverlay(
+                                  stepNumber: step.stepNumber,
+                                  stepProgress: progress,
+                                  ambientValue: ambientValue,
+                                  inspection: step.hackerInspection,
+                                  language: language,
+                                  compact: true,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned.fill(
+                            child: MobileVerticalPacketAnimator(
+                              corridorSize: Size(cw, ch),
+                              wireX: wireX,
+                              hackerLeft: hackerLeft,
+                              stepNumber: step.stepNumber,
+                              stepProgress: progress,
+                              ambientValue: ambientValue,
+                              language: language,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+
+                // 4. Browser (Client) at the bottom
+                Directionality(
+                  textDirection: language.textDirection,
+                  child: NetworkNode(
+                    type: NetworkNodeType.browser,
+                    vaultItems: controller.browserVaultItems,
+                    stepNumber: step.stepNumber,
+                    stepProgress: progress,
+                    ambientValue: ambientValue,
+                    language: language,
+                    isBrowserHttps: controller.isBrowserHttps,
+                    isBrowserVerified: controller.isBrowserVerified,
+                    isSyncedCommonKey: controller.isSyncedCommonKey,
+                    compact: true,
+                  ),
+                ),
+
+                // 5. Step 7 Hybrid Summary Banner cleanly below Browser
+                if (step.stepNumber == 7) ...[
+                  const SizedBox(height: 8),
+                  Directionality(
+                    textDirection: language.textDirection,
+                    child: _Step7SummaryBanner(
+                      language: language,
+                      onOpenSpeedComparison: onOpenSpeedComparison,
+                      compact: true,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+
+        // Step 4 CA Verification curve & packet along the left gutter
+        if (step.stepNumber == 4)
+          Positioned.fill(
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: MobileCaVerificationOverlay(
+                stepProgress: progress,
+                ambientValue: ambientValue,
+                language: language,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildDesktopDiagram(double w, double h) {
     final step = controller.currentStep;
     final progress = controller.stepProgress;
     final language = controller.language;
@@ -104,7 +291,6 @@ class StageCanvas extends StatelessWidget {
       textDirection: TextDirection.ltr,
       child: Stack(
         children: [
-          // 1. Subtle cybersecurity grid & radial ambient glow
           Positioned.fill(
             child: CustomPaint(
               painter: _CyberGridPainter(
@@ -112,8 +298,6 @@ class StageCanvas extends StatelessWidget {
               ),
             ),
           ),
-
-          // 2. Animated network wires, CA curves, and comet trails
           Positioned.fill(
             child: CustomPaint(
               painter: NetworkPathsPainter(
@@ -124,8 +308,6 @@ class StageCanvas extends StatelessWidget {
               ),
             ),
           ),
-
-          // 3. Certificate Authority (CA) at top-center
           Positioned(
             left: caLeft,
             top: caTop,
@@ -144,8 +326,6 @@ class StageCanvas extends StatelessWidget {
               ),
             ),
           ),
-
-          // 4. Web Server Node on the left
           Positioned(
             left: serverLeft,
             top: nodesTop,
@@ -163,8 +343,6 @@ class StageCanvas extends StatelessWidget {
               ),
             ),
           ),
-
-          // 5. Browser (Client) Node on the right
           Positioned(
             left: browserLeft,
             top: nodesTop,
@@ -184,8 +362,6 @@ class StageCanvas extends StatelessWidget {
               ),
             ),
           ),
-
-          // 6. Eavesdropper / Hacker wired below midpoint
           Positioned(
             left: (w - hackerWidth) / 2,
             top: hackerTop,
@@ -201,8 +377,6 @@ class StageCanvas extends StatelessWidget {
               ),
             ),
           ),
-
-          // 7. Animated floating packets along the paths
           Positioned.fill(
             child: PacketAnimator(
               geometry: geometry,
@@ -212,8 +386,6 @@ class StageCanvas extends StatelessWidget {
               language: language,
             ),
           ),
-
-          // 8. Global Paused visual indicator in top-left corner of canvas
           if (controller.isPaused)
             Positioned(
               left: 14,
@@ -223,8 +395,6 @@ class StageCanvas extends StatelessWidget {
                 child: _PausedCanvasBadge(language: language),
               ),
             ),
-
-          // 9. Step 7 Hybrid Summary Banner + Interactive Speed Comparison Button
           if (step.stepNumber == 7)
             Positioned(
               left: 16,
@@ -310,16 +480,21 @@ class _Step7SummaryBanner extends StatelessWidget {
   const _Step7SummaryBanner({
     required this.language,
     required this.onOpenSpeedComparison,
+    this.compact = false,
   });
 
   final AppLanguage language;
   final VoidCallback onOpenSpeedComparison;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     return Center(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 10 : 14,
+          vertical: compact ? 7 : 8,
+        ),
         decoration: BoxDecoration(
           color: AppColors.surface.withValues(alpha: 0.94),
           borderRadius: BorderRadius.circular(14),
@@ -337,24 +512,24 @@ class _Step7SummaryBanner extends StatelessWidget {
         child: Wrap(
           alignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 8,
+          spacing: 10,
+          runSpacing: 7,
           children: [
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Icon(
                   Icons.auto_awesome_rounded,
-                  size: 16,
+                  size: 15,
                   color: AppColors.commonKey,
                 ),
-                const SizedBox(width: 7),
+                const SizedBox(width: 6),
                 Flexible(
                   child: Text(
                     AppStrings.step7SummaryBanner.resolve(language),
                     style: AppFonts.ui(
                       language,
-                      fontSize: 12,
+                      fontSize: compact ? 11 : 12,
                       fontWeight: FontWeight.w700,
                       color: AppColors.textPrimary,
                     ),
@@ -370,18 +545,20 @@ class _Step7SummaryBanner extends StatelessWidget {
                 side: BorderSide(
                   color: AppColors.commonKey.withValues(alpha: 0.7),
                 ),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 10 : 12,
+                  vertical: compact ? 6 : 8,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
-              icon: const Icon(Icons.speed_rounded, size: 16),
+              icon: const Icon(Icons.speed_rounded, size: 15),
               label: Text(
                 AppStrings.step7CompareShortBtn.resolve(language),
                 style: AppFonts.ui(
                   language,
-                  fontSize: 11.5,
+                  fontSize: compact ? 11 : 11.5,
                   fontWeight: FontWeight.w700,
                   color: AppColors.commonKey,
                 ),
