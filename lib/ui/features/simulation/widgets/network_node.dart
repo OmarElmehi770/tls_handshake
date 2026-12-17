@@ -94,13 +94,6 @@ class NetworkNode extends StatelessWidget {
             language: language,
             compact: compact,
           ),
-          if (stepNumber == 5 && stepProgress < 0.62) ...[
-            SizedBox(height: compact ? 6 : 8),
-            _ClientKeyLockingBox(
-              stepProgress: stepProgress,
-              language: language,
-            ),
-          ],
           SizedBox(height: compact ? 6 : 8),
           KeyVault(
             items: vaultItems,
@@ -603,59 +596,6 @@ class _BrowserAddressBar extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Step 5 micro-animation inside the Browser: creates Common Key and locks it
-/// inside an encrypted box using the Server's Public Key.
-class _ClientKeyLockingBox extends StatelessWidget {
-  const _ClientKeyLockingBox({
-    required this.stepProgress,
-    required this.language,
-  });
-
-  final double stepProgress;
-  final AppLanguage language;
-
-  @override
-  Widget build(BuildContext context) {
-    final isLocked = stepProgress >= 0.28;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      decoration: BoxDecoration(
-        color: (isLocked ? AppColors.publicKey : AppColors.commonKey)
-            .withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: isLocked ? AppColors.publicKey : AppColors.commonKey,
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            isLocked ? Icons.lock_rounded : Icons.auto_awesome_rounded,
-            size: 14,
-            color: isLocked ? AppColors.publicKey : AppColors.commonKey,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              isLocked
-                  ? AppStrings.clientLockingKey.resolve(language)
-                  : AppStrings.clientGeneratingKey.resolve(language),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppFonts.ui(
-                language,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

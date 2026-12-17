@@ -367,9 +367,9 @@ class NetworkPathsPainter extends CustomPainter {
         trailColor = AppColors.commonKey;
       }
     } else if (stepNumber == 5 &&
-        stepProgress >= 0.46 &&
+        stepProgress >= 0.50 &&
         stepProgress <= 0.96) {
-      final t = ((stepProgress - 0.46) / 0.48).clamp(0.0, 1.0);
+      final t = ((stepProgress - 0.50) / 0.46).clamp(0.0, 1.0);
       final tTail = (t - 0.15).clamp(0.0, 1.0);
       head = Offset.lerp(
         geometry.browserWireAnchor,
@@ -521,8 +521,8 @@ class PacketAnimator extends StatelessWidget {
           );
         }
       case 5:
-        if (stepProgress >= 0.44 && stepProgress <= 0.98) {
-          final t = ((stepProgress - 0.46) / 0.48).clamp(0.0, 1.0);
+        if (stepProgress >= 0.50 && stepProgress <= 0.98) {
+          final t = ((stepProgress - 0.50) / 0.46).clamp(0.0, 1.0);
           final pos = Offset.lerp(
             geometry.browserWireAnchor,
             geometry.serverWireAnchor,
@@ -739,9 +739,9 @@ class MobileVerticalPathsPainter extends CustomPainter {
       tail = Offset.lerp(topAnchor, bottomAnchor, tTail);
       trailColor = AppColors.publicKey;
     } else if (stepNumber == 5 &&
-        stepProgress >= 0.46 &&
+        stepProgress >= 0.50 &&
         stepProgress <= 0.96) {
-      final t = ((stepProgress - 0.46) / 0.48).clamp(0.0, 1.0);
+      final t = ((stepProgress - 0.50) / 0.46).clamp(0.0, 1.0);
       final tTail = (t - 0.16).clamp(0.0, 1.0);
       head = Offset.lerp(bottomAnchor, topAnchor, t);
       tail = Offset.lerp(bottomAnchor, topAnchor, tTail);
@@ -883,8 +883,8 @@ class MobileVerticalPacketAnimator extends StatelessWidget {
           );
         }
       case 5:
-        if (stepProgress >= 0.44 && stepProgress <= 0.98) {
-          final t = ((stepProgress - 0.46) / 0.48).clamp(0.0, 1.0);
+        if (stepProgress >= 0.50 && stepProgress <= 0.98) {
+          final t = ((stepProgress - 0.50) / 0.46).clamp(0.0, 1.0);
           final pos = Offset.lerp(
             bottomAnchor,
             topAnchor,

@@ -6,6 +6,7 @@ import 'package:tls_handshake/domain/models/app_language.dart';
 import 'package:tls_handshake/domain/models/simulation_step.dart';
 import 'package:tls_handshake/ui/core/theme/app_theme.dart';
 import 'package:tls_handshake/ui/features/simulation/controller/simulation_controller.dart';
+import 'package:tls_handshake/ui/features/simulation/widgets/box_locking_micro_stage.dart';
 import 'package:tls_handshake/ui/features/simulation/widgets/hacker_overlay.dart';
 import 'package:tls_handshake/ui/features/simulation/widgets/network_node.dart';
 import 'package:tls_handshake/ui/features/simulation/widgets/packet_animator.dart';
@@ -416,6 +417,19 @@ class _StageCanvasState extends State<StageCanvas>
                   ),
                 ),
 
+                // Step 5: 3-phase Box Locking Micro-Animation directly below Browser
+                if (step.stepNumber == 5) ...[
+                  const SizedBox(height: 8),
+                  Directionality(
+                    textDirection: language.textDirection,
+                    child: BoxLockingMicroStage(
+                      stepProgress: progress,
+                      language: language,
+                      compact: true,
+                    ),
+                  ),
+                ],
+
                 // 5. Step 7 Hybrid Summary Banner cleanly below Browser
                 if (step.stepNumber == 7) ...[
                   const SizedBox(height: 8),
@@ -539,16 +553,29 @@ class _StageCanvasState extends State<StageCanvas>
             width: nodeWidth,
             child: Directionality(
               textDirection: language.textDirection,
-              child: NetworkNode(
-                type: NetworkNodeType.browser,
-                vaultItems: widget.controller.browserVaultItems,
-                stepNumber: step.stepNumber,
-                stepProgress: progress,
-                ambientValue: ambientValue,
-                language: language,
-                isBrowserHttps: widget.controller.isBrowserHttps,
-                isBrowserVerified: widget.controller.isBrowserVerified,
-                isSyncedCommonKey: widget.controller.isSyncedCommonKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  NetworkNode(
+                    type: NetworkNodeType.browser,
+                    vaultItems: widget.controller.browserVaultItems,
+                    stepNumber: step.stepNumber,
+                    stepProgress: progress,
+                    ambientValue: ambientValue,
+                    language: language,
+                    isBrowserHttps: widget.controller.isBrowserHttps,
+                    isBrowserVerified: widget.controller.isBrowserVerified,
+                    isSyncedCommonKey: widget.controller.isSyncedCommonKey,
+                  ),
+                  if (step.stepNumber == 5) ...[
+                    const SizedBox(height: 8),
+                    BoxLockingMicroStage(
+                      stepProgress: progress,
+                      language: language,
+                    ),
+                  ],
+                ],
               ),
             ),
           ),

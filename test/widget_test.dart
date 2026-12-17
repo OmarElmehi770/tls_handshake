@@ -330,5 +330,48 @@ void main() {
       expect(find.byTooltip('Zoom Out'), findsOneWidget);
       expect(find.byTooltip('Reset View'), findsOneWidget);
     });
+
+    testWidgets(
+        'Step 5 BoxLockingMicroStage plays all 3 phases before launching packet in AR and EN',
+        (tester) async {
+      final controller = await pumpApp(tester, const Size(1280, 720));
+
+      // Jump to Step 5 (8400ms duration)
+      await tester.tap(find.text('5'));
+      await tester.pump();
+
+      // Phase 1 (~14%): Common Key drops into open box; wire packet not launched yet
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(find.text('تجهيز الصندوق المشفر'), findsOneWidget);
+      expect(find.text('وضع المفتاح المشترك داخل الصندوق'), findsOneWidget);
+      expect(find.text('صندوق مشفر (المفتاح المشترك)'), findsNothing);
+
+      // Phase 2 (~38%): Public Key locks box; Pause freezes Phase 2 cleanly
+      await tester.pump(const Duration(milliseconds: 2000));
+      expect(find.text('قفل الصندوق بالمفتاح العام للخادم'), findsOneWidget);
+      expect(find.text('صندوق مشفر (المفتاح المشترك)'), findsNothing);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(controller.isPaused, isTrue);
+      final pausedProgress = controller.stepProgress;
+      await tester.pump(const Duration(milliseconds: 2000));
+      expect(controller.stepProgress, closeTo(pausedProgress, 0.001));
+
+      // Resume and advance to Phase 3 (~64%): Packet launches onto the wire
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 2200));
+      expect(find.text('إطلاق الصندوق المشفر عبر الشبكة'), findsOneWidget);
+      expect(find.text('صندوق مشفر (المفتاح المشترك)'), findsOneWidget);
+
+      // Switch to EN on mobile 390x844 and verify Phase 3 English labels
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.tap(find.text('EN'));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.text('Encryption Box Stage'), findsOneWidget);
+      expect(find.text('Launching encrypted box on wire'), findsOneWidget);
+      expect(find.text('Enc(Common Key)'), findsOneWidget);
+    });
   });
 }

@@ -300,6 +300,24 @@ abstract final class AppStrings {
     en: 'Reset View',
   );
 
+  // Step 5 Box-Locking Micro-Animation
+  static const step5BoxTitle = LocalizedText(
+    ar: 'تجهيز الصندوق المشفر',
+    en: 'Encryption Box Stage',
+  );
+  static const step5Phase1Caption = LocalizedText(
+    ar: 'وضع المفتاح المشترك داخل الصندوق',
+    en: 'Placing Common Key inside box',
+  );
+  static const step5Phase2Caption = LocalizedText(
+    ar: 'قفل الصندوق بالمفتاح العام للخادم',
+    en: "Locking box with Server's Public Key",
+  );
+  static const step5Phase3Caption = LocalizedText(
+    ar: 'إطلاق الصندوق المشفر عبر الشبكة',
+    en: 'Launching encrypted box on wire',
+  );
+
   // Speed Comparison Modal
   static const modalTitle = LocalizedText(
     ar: 'لماذا لا نستخدم المفتاح العام لكل البيانات؟',
