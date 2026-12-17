@@ -287,6 +287,18 @@ abstract final class AppStrings {
     ar: 'جهة موثوقة',
     en: 'Trusted CA',
   );
+  static const zoomInTooltip = LocalizedText(
+    ar: 'تكبير',
+    en: 'Zoom In',
+  );
+  static const zoomOutTooltip = LocalizedText(
+    ar: 'تصغير',
+    en: 'Zoom Out',
+  );
+  static const resetViewTooltip = LocalizedText(
+    ar: 'إعادة ضبط العرض',
+    en: 'Reset View',
+  );
 
   // Speed Comparison Modal
   static const modalTitle = LocalizedText(

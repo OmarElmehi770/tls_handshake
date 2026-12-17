@@ -289,5 +289,46 @@ void main() {
         expect(find.text('$step/7'), findsOneWidget);
       }
     });
+
+    testWidgets(
+        'Zoom Control Pill zooms in/out, resets smoothly, and translates tooltips',
+        (tester) async {
+      await pumpApp(tester, const Size(1280, 720));
+
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(find.text('100%'), findsOneWidget);
+      expect(find.byTooltip('تكبير'), findsOneWidget);
+      expect(find.byTooltip('تصغير'), findsOneWidget);
+      expect(find.byTooltip('إعادة ضبط العرض'), findsOneWidget);
+
+      Future<void> tapZoom(IconData icon) async {
+        await tester.tap(find.byIcon(icon));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+
+      // Zoom In -> 125%
+      await tapZoom(Icons.add_rounded);
+      expect(find.text('125%'), findsOneWidget);
+
+      // Zoom Out -> 100%
+      await tapZoom(Icons.remove_rounded);
+      expect(find.text('100%'), findsOneWidget);
+
+      // Zoom In twice -> 156% then Reset View -> 100%
+      await tapZoom(Icons.add_rounded);
+      await tapZoom(Icons.add_rounded);
+      expect(find.text('156%'), findsOneWidget);
+
+      await tapZoom(Icons.restart_alt_rounded);
+      expect(find.text('100%'), findsOneWidget);
+
+      // Switch to EN and verify localized zoom tooltips
+      await tester.tap(find.text('EN'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byTooltip('Zoom In'), findsOneWidget);
+      expect(find.byTooltip('Zoom Out'), findsOneWidget);
+      expect(find.byTooltip('Reset View'), findsOneWidget);
+    });
   });
 }

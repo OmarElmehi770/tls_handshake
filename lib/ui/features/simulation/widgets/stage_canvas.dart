@@ -10,11 +10,13 @@ import 'package:tls_handshake/ui/features/simulation/widgets/hacker_overlay.dart
 import 'package:tls_handshake/ui/features/simulation/widgets/network_node.dart';
 import 'package:tls_handshake/ui/features/simulation/widgets/packet_animator.dart';
 
-/// Main interactive 3-node network diagram canvas.
-/// Renders the classic horizontal 3-node diagram on desktop/tablet (`>= 900px`)
-/// and switches to a clean vertical stack with vertical packet flow on mobile
-/// (`< 900px`) so nothing overflows or clips horizontally.
-class StageCanvas extends StatelessWidget {
+/// Main interactive 3-node network diagram canvas with smooth Zoom & Pan
+/// (`InteractiveViewer` + `TransformationController`) and a fixed floating
+/// Zoom Control Pill in the bottom corner.
+///
+/// Renders the classic horizontal 3-node diagram on desktop (`>= 900px`) and a
+/// vertical stack with vertical packet flow on mobile (`< 900px`).
+class StageCanvas extends StatefulWidget {
   const StageCanvas({
     super.key,
     required this.controller,
@@ -27,7 +29,153 @@ class StageCanvas extends StatelessWidget {
   final VoidCallback onOpenSpeedComparison;
 
   @override
+  State<StageCanvas> createState() => _StageCanvasState();
+}
+
+class _StageCanvasState extends State<StageCanvas>
+    with SingleTickerProviderStateMixin {
+  static const double _minScale = 0.4;
+  static const double _maxScale = 2.5;
+
+  late final TransformationController _transformationController;
+  late final AnimationController _zoomAnimController;
+  Animation<Matrix4>? _matrixAnimation;
+
+  Size? _lastViewportSize;
+  bool? _lastIsMobile;
+
+  @override
+  void initState() {
+    super.initState();
+    _transformationController = TransformationController();
+    _zoomAnimController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+    )..addListener(_handleZoomAnimationTick);
+  }
+
+  void _handleZoomAnimationTick() {
+    final anim = _matrixAnimation;
+    if (anim != null) {
+      _transformationController.value = anim.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _zoomAnimController.removeListener(_handleZoomAnimationTick);
+    _zoomAnimController.dispose();
+    _transformationController.dispose();
+    super.dispose();
+  }
+
+  Matrix4 _computeDefaultMatrix({
+    required double viewportW,
+    required double viewportH,
+    required bool isMobile,
+  }) {
+    if (isMobile) {
+      // Fit the entire vertical stack cleanly inside the initial mobile viewport
+      // without horizontal clipping.
+      final double fitScale =
+          math.min(1.0, (viewportH - 12.0) / 590.0).clamp(0.76, 1.0);
+      final double dx = (viewportW - viewportW * fitScale) / 2.0;
+      const double dy = 4.0;
+      return Matrix4.translationValues(dx, dy, 0.0)
+        ..multiply(Matrix4.diagonal3Values(fitScale, fitScale, 1.0));
+    }
+
+    final double diagramW = math.max(viewportW, 640.0);
+    final double diagramH = math.max(viewportH, 500.0);
+    final double fitScale = math
+        .min(1.0, math.min(viewportW / diagramW, viewportH / diagramH))
+        .clamp(_minScale, 1.0);
+    final double dx = (viewportW - diagramW * fitScale) / 2.0;
+    final double dy = (viewportH - diagramH * fitScale) / 2.0;
+    return Matrix4.translationValues(dx, dy, 0.0)
+      ..multiply(Matrix4.diagonal3Values(fitScale, fitScale, 1.0));
+  }
+
+  void _syncInitialMatrixIfNeeded({
+    required Size viewportSize,
+    required bool isMobile,
+  }) {
+    final bool layoutChanged = _lastViewportSize == null ||
+        _lastIsMobile != isMobile ||
+        (_lastViewportSize!.width - viewportSize.width).abs() > 1.0 ||
+        (_lastViewportSize!.height - viewportSize.height).abs() > 1.0;
+
+    if (!layoutChanged) return;
+
+    _lastViewportSize = viewportSize;
+    _lastIsMobile = isMobile;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _zoomAnimController.stop();
+      _transformationController.value = _computeDefaultMatrix(
+        viewportW: viewportSize.width,
+        viewportH: viewportSize.height,
+        isMobile: isMobile,
+      );
+    });
+  }
+
+  void _animateToMatrix(Matrix4 target) {
+    _zoomAnimController.stop();
+    _matrixAnimation = Matrix4Tween(
+      begin: _transformationController.value.clone(),
+      end: target,
+    ).animate(
+      CurvedAnimation(
+        parent: _zoomAnimController,
+        curve: Curves.easeOutCubic,
+      ),
+    );
+    _zoomAnimController.forward(from: 0.0);
+  }
+
+  void _zoomBy(double factor) {
+    final viewport = _lastViewportSize;
+    if (viewport == null) return;
+
+    final current = _transformationController.value;
+    final currentScale = current.getMaxScaleOnAxis().clamp(_minScale, _maxScale);
+    final targetScale = (currentScale * factor).clamp(_minScale, _maxScale);
+    final effectiveFactor = targetScale / currentScale;
+    if ((effectiveFactor - 1.0).abs() < 0.001) return;
+
+    final cx = viewport.width / 2.0;
+    final cy = viewport.height / 2.0;
+    final target = Matrix4.translationValues(cx, cy, 0.0)
+      ..multiply(Matrix4.diagonal3Values(effectiveFactor, effectiveFactor, 1.0))
+      ..multiply(Matrix4.translationValues(-cx, -cy, 0.0))
+      ..multiply(current);
+
+    _animateToMatrix(target);
+  }
+
+  void _resetView() {
+    final viewport = _lastViewportSize;
+    final isMobile = _lastIsMobile;
+    if (viewport == null || isMobile == null) return;
+
+    _animateToMatrix(
+      _computeDefaultMatrix(
+        viewportW: viewport.width,
+        viewportH: viewport.height,
+        isMobile: isMobile,
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final step = widget.controller.currentStep;
+    final language = widget.controller.language;
+    final screenSize = MediaQuery.sizeOf(context);
+    final isMobileViewport = screenSize.width < 900;
+
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surfaceDeep.withValues(alpha: 0.72),
@@ -44,48 +192,107 @@ class StageCanvas extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isMobileViewport = MediaQuery.sizeOf(context).width < 900;
-          if (isMobileViewport) {
-            final verticalStage = _buildMobileVerticalStage();
-            if (constraints.hasBoundedHeight) {
-              return SingleChildScrollView(child: verticalStage);
-            }
-            return verticalStage;
-          }
+          final double viewportW = constraints.maxWidth;
+          final double viewportH = constraints.hasBoundedHeight
+              ? constraints.maxHeight
+              : (isMobileViewport
+                  ? (screenSize.height * 0.64).clamp(460.0, 580.0)
+                  : math.max(520.0, screenSize.height * 0.72));
 
-          final double w = math.max(constraints.maxWidth, 580.0);
-          final double h = math.max(constraints.maxHeight, 500.0);
-
-          final Widget canvas = SizedBox(
-            width: w,
-            height: h,
-            child: _buildDesktopDiagram(w, h),
+          _syncInitialMatrixIfNeeded(
+            viewportSize: Size(viewportW, viewportH),
+            isMobile: isMobileViewport,
           );
 
-          if (constraints.maxWidth < 580 || constraints.maxHeight < 500) {
-            return SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SingleChildScrollView(child: canvas),
-            );
-          }
-          return canvas;
+          final Widget diagramContent = isMobileViewport
+              ? SizedBox(
+                  width: viewportW,
+                  child: _buildMobileVerticalStage(),
+                )
+              : SizedBox(
+                  width: math.max(viewportW, 640.0),
+                  height: math.max(viewportH, 500.0),
+                  child: _buildDesktopDiagram(
+                    math.max(viewportW, 640.0),
+                    math.max(viewportH, 500.0),
+                  ),
+                );
+
+          return SizedBox(
+            width: viewportW,
+            height: viewportH,
+            child: Stack(
+              children: [
+                // Static cybersecurity grid backdrop
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _CyberGridPainter(
+                      accentColor: step.stage.accentColor,
+                    ),
+                  ),
+                ),
+
+                // Smooth Zoom & Pan diagram area
+                Positioned.fill(
+                  child: InteractiveViewer(
+                    transformationController: _transformationController,
+                    minScale: _minScale,
+                    maxScale: _maxScale,
+                    boundaryMargin: const EdgeInsets.all(120),
+                    constrained: false,
+                    panEnabled: true,
+                    scaleEnabled: true,
+                    onInteractionStart: (_) => _zoomAnimController.stop(),
+                    child: diagramContent,
+                  ),
+                ),
+
+                // Fixed Paused indicator (stays anchored outside zoom transform)
+                if (widget.controller.isPaused)
+                  PositionedDirectional(
+                    top: 12,
+                    start: 14,
+                    child: _PausedCanvasBadge(language: language),
+                  ),
+
+                // Fixed translucent Zoom Control Pill (bottom-left in RTL, bottom-right in LTR)
+                PositionedDirectional(
+                  bottom: 10,
+                  end: 12,
+                  child: ValueListenableBuilder<Matrix4>(
+                    valueListenable: _transformationController,
+                    builder: (context, matrix, _) {
+                      final scale = matrix
+                          .getMaxScaleOnAxis()
+                          .clamp(_minScale, _maxScale);
+                      return _ZoomControlPill(
+                        language: language,
+                        scale: scale,
+                        minScale: _minScale,
+                        maxScale: _maxScale,
+                        onZoomIn: () => _zoomBy(1.25),
+                        onZoomOut: () => _zoomBy(0.8),
+                        onReset: _resetView,
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
         },
       ),
     );
   }
 
   Widget _buildMobileVerticalStage() {
-    final step = controller.currentStep;
-    final progress = controller.stepProgress;
-    final language = controller.language;
+    final step = widget.controller.currentStep;
+    final progress = widget.controller.stepProgress;
+    final language = widget.controller.language;
+    final ambientValue = widget.ambientValue;
 
     return Stack(
       children: [
-        Positioned.fill(
-          child: CustomPaint(
-            painter: _CyberGridPainter(accentColor: step.stage.accentColor),
-          ),
-        ),
         Directionality(
           textDirection: TextDirection.ltr,
           child: Padding(
@@ -93,35 +300,24 @@ class StageCanvas extends StatelessWidget {
               left: step.stepNumber == 4 ? 22 : 10,
               right: 10,
               top: 10,
-              bottom: 10,
+              bottom: 52,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (controller.isPaused) ...[
-                  Directionality(
-                    textDirection: language.textDirection,
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: _PausedCanvasBadge(language: language),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-
                 // 1. Certificate Authority (CA) at the top
                 Directionality(
                   textDirection: language.textDirection,
                   child: NetworkNode(
                     type: NetworkNodeType.ca,
-                    vaultItems: controller.caVaultItems,
+                    vaultItems: widget.controller.caVaultItems,
                     stepNumber: step.stepNumber,
                     stepProgress: progress,
                     ambientValue: ambientValue,
                     language: language,
-                    isCaScanning: controller.isCaScanning,
-                    isCaVerifiedFlash: controller.isCaVerifiedFlash,
+                    isCaScanning: widget.controller.isCaScanning,
+                    isCaVerifiedFlash: widget.controller.isCaVerifiedFlash,
                     compact: true,
                   ),
                 ),
@@ -132,12 +328,12 @@ class StageCanvas extends StatelessWidget {
                   textDirection: language.textDirection,
                   child: NetworkNode(
                     type: NetworkNodeType.server,
-                    vaultItems: controller.serverVaultItems,
+                    vaultItems: widget.controller.serverVaultItems,
                     stepNumber: step.stepNumber,
                     stepProgress: progress,
                     ambientValue: ambientValue,
                     language: language,
-                    isSyncedCommonKey: controller.isSyncedCommonKey,
+                    isSyncedCommonKey: widget.controller.isSyncedCommonKey,
                     compact: true,
                   ),
                 ),
@@ -208,14 +404,14 @@ class StageCanvas extends StatelessWidget {
                   textDirection: language.textDirection,
                   child: NetworkNode(
                     type: NetworkNodeType.browser,
-                    vaultItems: controller.browserVaultItems,
+                    vaultItems: widget.controller.browserVaultItems,
                     stepNumber: step.stepNumber,
                     stepProgress: progress,
                     ambientValue: ambientValue,
                     language: language,
-                    isBrowserHttps: controller.isBrowserHttps,
-                    isBrowserVerified: controller.isBrowserVerified,
-                    isSyncedCommonKey: controller.isSyncedCommonKey,
+                    isBrowserHttps: widget.controller.isBrowserHttps,
+                    isBrowserVerified: widget.controller.isBrowserVerified,
+                    isSyncedCommonKey: widget.controller.isSyncedCommonKey,
                     compact: true,
                   ),
                 ),
@@ -227,7 +423,7 @@ class StageCanvas extends StatelessWidget {
                     textDirection: language.textDirection,
                     child: _Step7SummaryBanner(
                       language: language,
-                      onOpenSpeedComparison: onOpenSpeedComparison,
+                      onOpenSpeedComparison: widget.onOpenSpeedComparison,
                       compact: true,
                     ),
                   ),
@@ -254,9 +450,10 @@ class StageCanvas extends StatelessWidget {
   }
 
   Widget _buildDesktopDiagram(double w, double h) {
-    final step = controller.currentStep;
-    final progress = controller.stepProgress;
-    final language = controller.language;
+    final step = widget.controller.currentStep;
+    final progress = widget.controller.stepProgress;
+    final language = widget.controller.language;
+    final ambientValue = widget.ambientValue;
 
     const double edgeMargin = 16.0;
     final double nodeWidth = (w * 0.285).clamp(205.0, 260.0);
@@ -267,12 +464,12 @@ class StageCanvas extends StatelessWidget {
     final double caTop = 12.0;
     final double caLeft = (w - caWidth) / 2;
 
-    final double nodesTop = (h * 0.22).clamp(104.0, 146.0);
+    final double nodesTop = (h * 0.21).clamp(100.0, 142.0);
     final double serverLeft = edgeMargin;
     final double browserLeft = w - edgeMargin - nodeWidth;
 
     final double wireY = nodesTop + 82.0;
-    final double hackerTop = (wireY + 86.0).clamp(240.0, h - 165.0);
+    final double hackerTop = (wireY + 82.0).clamp(235.0, h - 182.0);
 
     final geometry = StageGeometry(
       serverWireAnchor: Offset(serverLeft + nodeWidth, wireY),
@@ -293,13 +490,6 @@ class StageCanvas extends StatelessWidget {
         children: [
           Positioned.fill(
             child: CustomPaint(
-              painter: _CyberGridPainter(
-                accentColor: step.stage.accentColor,
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: CustomPaint(
               painter: NetworkPathsPainter(
                 geometry: geometry,
                 stepNumber: step.stepNumber,
@@ -316,13 +506,13 @@ class StageCanvas extends StatelessWidget {
               textDirection: language.textDirection,
               child: NetworkNode(
                 type: NetworkNodeType.ca,
-                vaultItems: controller.caVaultItems,
+                vaultItems: widget.controller.caVaultItems,
                 stepNumber: step.stepNumber,
                 stepProgress: progress,
                 ambientValue: ambientValue,
                 language: language,
-                isCaScanning: controller.isCaScanning,
-                isCaVerifiedFlash: controller.isCaVerifiedFlash,
+                isCaScanning: widget.controller.isCaScanning,
+                isCaVerifiedFlash: widget.controller.isCaVerifiedFlash,
               ),
             ),
           ),
@@ -334,12 +524,12 @@ class StageCanvas extends StatelessWidget {
               textDirection: language.textDirection,
               child: NetworkNode(
                 type: NetworkNodeType.server,
-                vaultItems: controller.serverVaultItems,
+                vaultItems: widget.controller.serverVaultItems,
                 stepNumber: step.stepNumber,
                 stepProgress: progress,
                 ambientValue: ambientValue,
                 language: language,
-                isSyncedCommonKey: controller.isSyncedCommonKey,
+                isSyncedCommonKey: widget.controller.isSyncedCommonKey,
               ),
             ),
           ),
@@ -351,14 +541,14 @@ class StageCanvas extends StatelessWidget {
               textDirection: language.textDirection,
               child: NetworkNode(
                 type: NetworkNodeType.browser,
-                vaultItems: controller.browserVaultItems,
+                vaultItems: widget.controller.browserVaultItems,
                 stepNumber: step.stepNumber,
                 stepProgress: progress,
                 ambientValue: ambientValue,
                 language: language,
-                isBrowserHttps: controller.isBrowserHttps,
-                isBrowserVerified: controller.isBrowserVerified,
-                isSyncedCommonKey: controller.isSyncedCommonKey,
+                isBrowserHttps: widget.controller.isBrowserHttps,
+                isBrowserVerified: widget.controller.isBrowserVerified,
+                isSyncedCommonKey: widget.controller.isSyncedCommonKey,
               ),
             ),
           ),
@@ -386,29 +576,141 @@ class StageCanvas extends StatelessWidget {
               language: language,
             ),
           ),
-          if (controller.isPaused)
-            Positioned(
-              left: 14,
-              top: 12,
-              child: Directionality(
-                textDirection: language.textDirection,
-                child: _PausedCanvasBadge(language: language),
-              ),
-            ),
           if (step.stepNumber == 7)
             Positioned(
               left: 16,
               right: 16,
-              bottom: 10,
+              bottom: 52,
               child: Directionality(
                 textDirection: language.textDirection,
                 child: _Step7SummaryBanner(
                   language: language,
-                  onOpenSpeedComparison: onOpenSpeedComparison,
+                  onOpenSpeedComparison: widget.onOpenSpeedComparison,
                 ),
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// Floating translucent pill fixed in the stage corner for Zoom In, Zoom Out,
+/// live zoom percentage, and animated Reset View.
+class _ZoomControlPill extends StatelessWidget {
+  const _ZoomControlPill({
+    required this.language,
+    required this.scale,
+    required this.minScale,
+    required this.maxScale,
+    required this.onZoomIn,
+    required this.onZoomOut,
+    required this.onReset,
+  });
+
+  final AppLanguage language;
+  final double scale;
+  final double minScale;
+  final double maxScale;
+  final VoidCallback onZoomIn;
+  final VoidCallback onZoomOut;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) {
+    final canZoomOut = scale > minScale + 0.01;
+    final canZoomIn = scale < maxScale - 0.01;
+    final percentText = '${(scale * 100).round()}%';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.surface.withValues(alpha: 0.88),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border, width: 1.1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.35),
+            blurRadius: 12,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _ZoomIconBtn(
+              icon: Icons.remove_rounded,
+              tooltip: AppStrings.zoomOutTooltip.resolve(language),
+              onTap: canZoomOut ? onZoomOut : null,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Text(
+                percentText,
+                style: AppFonts.mono(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+            _ZoomIconBtn(
+              icon: Icons.add_rounded,
+              tooltip: AppStrings.zoomInTooltip.resolve(language),
+              onTap: canZoomIn ? onZoomIn : null,
+            ),
+            Container(
+              width: 1,
+              height: 16,
+              margin: const EdgeInsets.symmetric(horizontal: 5),
+              color: AppColors.border,
+            ),
+            _ZoomIconBtn(
+              icon: Icons.restart_alt_rounded,
+              tooltip: AppStrings.resetViewTooltip.resolve(language),
+              onTap: onReset,
+              accentColor: AppColors.publicKey,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ZoomIconBtn extends StatelessWidget {
+  const _ZoomIconBtn({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.accentColor,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final Color? accentColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    final color = enabled
+        ? (accentColor ?? AppColors.textPrimary)
+        : AppColors.textSecondary.withValues(alpha: 0.38);
+
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: SizedBox(
+          width: 26,
+          height: 26,
+          child: Icon(icon, size: 16, color: color),
+        ),
       ),
     );
   }
