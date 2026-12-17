@@ -79,13 +79,19 @@ void main() {
       expect(controller.isBrowserVerified, isTrue);
 
       controller.nextStep();
-      controller.updateProgress(0.3);
+      controller.updateProgress(0.10);
       expect(
         controller.browserVaultItems.map((e) => e.primaryLabel),
         contains('Common Key'),
       );
 
       controller.nextStep();
+      controller.updateProgress(0.50);
+      expect(controller.isSyncedCommonKey, isFalse);
+      expect(
+        controller.serverVaultItems.map((e) => e.primaryLabel),
+        isNot(contains('Common Key')),
+      );
       controller.updateProgress(0.75);
       expect(controller.isSyncedCommonKey, isTrue);
       expect(
@@ -332,22 +338,28 @@ void main() {
     });
 
     testWidgets(
-        'Step 5 BoxLockingMicroStage plays all 3 phases before launching packet in AR and EN',
+        'Step 5 BoxLockingMicroStage plays all 4 sequential phases before launching packet in AR and EN',
         (tester) async {
       final controller = await pumpApp(tester, const Size(1280, 720));
 
-      // Jump to Step 5 (8400ms duration)
+      // Jump to Step 5 (9200ms duration)
       await tester.tap(find.text('5'));
       await tester.pump();
 
-      // Phase 1 (~14%): Common Key drops into open box; wire packet not launched yet
-      await tester.pump(const Duration(milliseconds: 1200));
+      // Phase 1 (~11%): Common Key generated in Browser Vault first; box waits empty
+      await tester.pump(const Duration(milliseconds: 1000));
       expect(find.text('تجهيز الصندوق المشفر'), findsOneWidget);
+      expect(find.text('إنشاء المفتاح المشترك...'), findsOneWidget);
+      expect(find.text('مفتاح التشفير المتماثل'), findsOneWidget);
+      expect(find.text('صندوق مشفر (المفتاح المشترك)'), findsNothing);
+
+      // Phase 2 (~30%): Common Key drops into open box
+      await tester.pump(const Duration(milliseconds: 1800));
       expect(find.text('وضع المفتاح المشترك داخل الصندوق'), findsOneWidget);
       expect(find.text('صندوق مشفر (المفتاح المشترك)'), findsNothing);
 
-      // Phase 2 (~38%): Public Key locks box; Pause freezes Phase 2 cleanly
-      await tester.pump(const Duration(milliseconds: 2000));
+      // Phase 3 (~50%): Public Key locks box; Spacebar Pause freezes Phase 3 cleanly
+      await tester.pump(const Duration(milliseconds: 1800));
       expect(find.text('قفل الصندوق بالمفتاح العام للخادم'), findsOneWidget);
       expect(find.text('صندوق مشفر (المفتاح المشترك)'), findsNothing);
 
@@ -358,20 +370,56 @@ void main() {
       await tester.pump(const Duration(milliseconds: 2000));
       expect(controller.stepProgress, closeTo(pausedProgress, 0.001));
 
-      // Resume and advance to Phase 3 (~64%): Packet launches onto the wire
+      // Resume and advance to Phase 4 (~70%): Packet launches onto the wire
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 2200));
+      await tester.pump(const Duration(milliseconds: 1800));
       expect(find.text('إطلاق الصندوق المشفر عبر الشبكة'), findsOneWidget);
       expect(find.text('صندوق مشفر (المفتاح المشترك)'), findsOneWidget);
 
-      // Switch to EN on mobile 390x844 and verify Phase 3 English labels
+      // Switch to EN on mobile 390x844 and verify Phase 4 English labels
       tester.view.physicalSize = const Size(390, 844);
       await tester.tap(find.text('EN'));
       await tester.pump(const Duration(milliseconds: 150));
       expect(find.text('Encryption Box Stage'), findsOneWidget);
       expect(find.text('Launching encrypted box on wire'), findsOneWidget);
       expect(find.text('Enc(Common Key)'), findsOneWidget);
+    });
+
+    testWidgets(
+        'Step 6 BoxUnlockingMicroStage plays all 3 mirror phases and syncs Server Vault in AR and EN',
+        (tester) async {
+      final controller = await pumpApp(tester, const Size(1280, 720));
+
+      // Jump to Step 6 (8400ms duration)
+      await tester.tap(find.text('6'));
+      await tester.pump();
+
+      // Phase 1 (~18%): Amber Private Key unlocks box; Server Vault does NOT have Common Key yet
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(find.text('فك تشفير الصندوق'), findsOneWidget);
+      expect(find.text('فتح الصندوق بالمفتاح الخاص للخادم'), findsOneWidget);
+      expect(controller.isSyncedCommonKey, isFalse);
+      expect(find.text('تطابق المفتاح المشترك ✔'), findsNothing);
+
+      // Phase 2 (~48%): Extracting Common Key
+      await tester.pump(const Duration(milliseconds: 2500));
+      expect(find.text('استخراج المفتاح المشترك'), findsOneWidget);
+      expect(controller.isSyncedCommonKey, isFalse);
+
+      // Phase 3 (~76%): Added to Server Vault & both vaults sync emerald
+      await tester.pump(const Duration(milliseconds: 2400));
+      expect(find.text('تمت إضافة المفتاح المشترك للخزنة'), findsOneWidget);
+      expect(controller.isSyncedCommonKey, isTrue);
+      expect(find.text('تطابق المفتاح المشترك ✔'), findsOneWidget);
+
+      // Verify EN on mobile 360x800 with zero overflow
+      tester.view.physicalSize = const Size(360, 800);
+      await tester.tap(find.text('EN'));
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(find.text('Decryption Box Stage'), findsOneWidget);
+      expect(find.text('Common Key added to vault'), findsOneWidget);
+      expect(find.text('Common Key Synced ✔'), findsOneWidget);
     });
   });
 }

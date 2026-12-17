@@ -300,22 +300,44 @@ abstract final class AppStrings {
     en: 'Reset View',
   );
 
-  // Step 5 Box-Locking Micro-Animation
+  // Step 5 Box-Locking Micro-Animation (4 sequential phases)
   static const step5BoxTitle = LocalizedText(
     ar: 'تجهيز الصندوق المشفر',
     en: 'Encryption Box Stage',
   );
   static const step5Phase1Caption = LocalizedText(
+    ar: 'إنشاء المفتاح المشترك...',
+    en: 'Generating Common Key...',
+  );
+  static const step5Phase2Caption = LocalizedText(
     ar: 'وضع المفتاح المشترك داخل الصندوق',
     en: 'Placing Common Key inside box',
   );
-  static const step5Phase2Caption = LocalizedText(
+  static const step5Phase3Caption = LocalizedText(
     ar: 'قفل الصندوق بالمفتاح العام للخادم',
     en: "Locking box with Server's Public Key",
   );
-  static const step5Phase3Caption = LocalizedText(
+  static const step5Phase4Caption = LocalizedText(
     ar: 'إطلاق الصندوق المشفر عبر الشبكة',
     en: 'Launching encrypted box on wire',
+  );
+
+  // Step 6 Box-Unlocking Micro-Animation (3 sequential phases)
+  static const step6BoxTitle = LocalizedText(
+    ar: 'فك تشفير الصندوق',
+    en: 'Decryption Box Stage',
+  );
+  static const step6Phase1Caption = LocalizedText(
+    ar: 'فتح الصندوق بالمفتاح الخاص للخادم',
+    en: "Unlocking box with Server's Private Key",
+  );
+  static const step6Phase2Caption = LocalizedText(
+    ar: 'استخراج المفتاح المشترك',
+    en: 'Extracting Common Key',
+  );
+  static const step6Phase3Caption = LocalizedText(
+    ar: 'تمت إضافة المفتاح المشترك للخزنة',
+    en: 'Common Key added to vault',
   );
 
   // Speed Comparison Modal

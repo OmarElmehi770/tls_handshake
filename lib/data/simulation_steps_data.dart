@@ -204,7 +204,7 @@ const List<SimulationStep> kSimulationSteps = [
       ar: 'نستخدم التشفير بالمفتاح العام لنقل المفتاح المشترك الصغير بأمان تام عبر شبكة غير موثوقة قد يراقبها متطفلون.',
       en: 'Public-key cryptography safely wraps and delivers the small Common Key across a network that eavesdroppers may be watching.',
     ),
-    animationDuration: Duration(milliseconds: 8400),
+    animationDuration: Duration(milliseconds: 9200),
     hackerInspection: HackerInspection(
       severity: HackerSeverity.blocked,
       headline: LocalizedText(
@@ -223,7 +223,7 @@ const List<SimulationStep> kSimulationSteps = [
         ar: 'رغم أن المتطفل يملك المفتاح العام، لا يمكن فتح الصندوق بالمفتاح العام؛ الفتح يتطلب المفتاح الخاص!',
         en: 'Even though the attacker has the Public Key, only the Server Private Key can unlock this encrypted box.',
       ),
-      triggerProgress: 0.72,
+      triggerProgress: 0.80,
     ),
   ),
   SimulationStep(
@@ -250,7 +250,7 @@ const List<SimulationStep> kSimulationSteps = [
       ar: 'القاعدة الذهبية: المفتاح العام يقفل الصندوق، والمفتاح الخاص وحده يفتحه!',
       en: 'Golden Rule: The Public Key locks the box, and only the Private Key unlocks it!',
     ),
-    animationDuration: Duration(milliseconds: 6200),
+    animationDuration: Duration(milliseconds: 8400),
     hackerInspection: HackerInspection(
       severity: HackerSeverity.blocked,
       headline: LocalizedText(

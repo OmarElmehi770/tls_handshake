@@ -131,13 +131,6 @@ class NetworkNode extends StatelessWidget {
             language: language,
             compact: compact,
           ),
-          if (stepNumber == 6 && stepProgress < 0.78) ...[
-            SizedBox(height: compact ? 6 : 8),
-            _ServerKeyUnlockBox(
-              stepProgress: stepProgress,
-              language: language,
-            ),
-          ],
           SizedBox(height: compact ? 6 : 8),
           KeyVault(
             items: vaultItems,
@@ -596,59 +589,6 @@ class _BrowserAddressBar extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Step 6 micro-animation inside the Server: unlocks the encrypted box with
-/// the Server's Private Key to extract the Common Key.
-class _ServerKeyUnlockBox extends StatelessWidget {
-  const _ServerKeyUnlockBox({
-    required this.stepProgress,
-    required this.language,
-  });
-
-  final double stepProgress;
-  final AppLanguage language;
-
-  @override
-  Widget build(BuildContext context) {
-    final isUnlocked = stepProgress >= 0.44;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      decoration: BoxDecoration(
-        color: (isUnlocked ? AppColors.commonKey : AppColors.privateKey)
-            .withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: isUnlocked ? AppColors.commonKey : AppColors.privateKey,
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            isUnlocked ? Icons.lock_open_rounded : Icons.vpn_key_rounded,
-            size: 14,
-            color: isUnlocked ? AppColors.commonKey : AppColors.privateKey,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              isUnlocked
-                  ? AppStrings.serverExtractedKey.resolve(language)
-                  : AppStrings.serverUnlockingKey.resolve(language),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppFonts.ui(
-                language,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

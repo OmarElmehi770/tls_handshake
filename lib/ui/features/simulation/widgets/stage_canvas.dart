@@ -339,6 +339,19 @@ class _StageCanvasState extends State<StageCanvas>
                   ),
                 ),
 
+                // Step 6: 3-phase Box Unlocking Micro-Animation directly below Web Server
+                if (step.stepNumber == 6) ...[
+                  const SizedBox(height: 8),
+                  Directionality(
+                    textDirection: language.textDirection,
+                    child: BoxUnlockingMicroStage(
+                      stepProgress: progress,
+                      language: language,
+                      compact: true,
+                    ),
+                  ),
+                ],
+
                 // 3. Vertical Network Wire + Inline Hacker Overlay Corridor
                 SizedBox(
                   height: 174,
@@ -478,7 +491,7 @@ class _StageCanvasState extends State<StageCanvas>
     final double caTop = 12.0;
     final double caLeft = (w - caWidth) / 2;
 
-    final double nodesTop = (h * 0.21).clamp(100.0, 142.0);
+    final double nodesTop = (h * 0.19).clamp(96.0, 138.0);
     final double serverLeft = edgeMargin;
     final double browserLeft = w - edgeMargin - nodeWidth;
 
@@ -536,14 +549,27 @@ class _StageCanvasState extends State<StageCanvas>
             width: nodeWidth,
             child: Directionality(
               textDirection: language.textDirection,
-              child: NetworkNode(
-                type: NetworkNodeType.server,
-                vaultItems: widget.controller.serverVaultItems,
-                stepNumber: step.stepNumber,
-                stepProgress: progress,
-                ambientValue: ambientValue,
-                language: language,
-                isSyncedCommonKey: widget.controller.isSyncedCommonKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  NetworkNode(
+                    type: NetworkNodeType.server,
+                    vaultItems: widget.controller.serverVaultItems,
+                    stepNumber: step.stepNumber,
+                    stepProgress: progress,
+                    ambientValue: ambientValue,
+                    language: language,
+                    isSyncedCommonKey: widget.controller.isSyncedCommonKey,
+                  ),
+                  if (step.stepNumber == 6) ...[
+                    const SizedBox(height: 8),
+                    BoxUnlockingMicroStage(
+                      stepProgress: progress,
+                      language: language,
+                    ),
+                  ],
+                ],
               ),
             ),
           ),
