@@ -1,0 +1,223 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tls_handshake/domain/models/app_language.dart';
+import 'package:tls_handshake/main.dart';
+import 'package:tls_handshake/ui/core/theme/app_theme.dart';
+import 'package:tls_handshake/ui/features/simulation/controller/simulation_controller.dart';
+import 'package:tls_handshake/ui/features/simulation/widgets/speed_comparison_modal.dart';
+
+void main() {
+  setUpAll(() {
+    AppFonts.useGoogleFonts = false;
+  });
+
+  group('SimulationController state machine', () {
+    test('starts at step 1 with empty browser vault and locked server key', () {
+      final controller = SimulationController();
+      expect(controller.stepNumber, 1);
+      expect(controller.language, AppLanguage.ar);
+      expect(controller.isPaused, isFalse);
+      expect(controller.playbackSpeed, 1.0);
+      expect(controller.canGoPrevious, isFalse);
+      expect(controller.canGoNext, isTrue);
+      expect(controller.isBrowserHttps, isFalse);
+      expect(controller.browserVaultItems, isEmpty);
+      expect(
+        controller.serverVaultItems
+            .any((e) => e.id == 'server_priv_key' && e.isLocked),
+        isTrue,
+      );
+      controller.dispose();
+    });
+
+    test('progresses vaults, pause/resume, language switch, and speed scaling',
+        () {
+      final controller = SimulationController();
+
+      // Step 2: HTTPS initiated, browser still empty
+      controller.nextStep();
+      expect(controller.stepNumber, 2);
+      expect(controller.isBrowserHttps, isTrue);
+      expect(controller.browserVaultItems, isEmpty);
+
+      // Step 3: Server sends Cert + Public Key -> enters browser vault at 0.72+
+      controller.nextStep();
+      expect(controller.stepNumber, 3);
+      controller.updateProgress(0.8);
+      expect(controller.browserVaultItems.length, 2);
+      expect(
+        controller.browserVaultItems.map((e) => e.primaryLabel),
+        containsAll(['الشهادة الرقمية', 'المفتاح العام للخادم']),
+      );
+
+      // Switching to EN preserves step & progress and switches vault labels cleanly
+      controller.setLanguage(AppLanguage.en);
+      expect(controller.stepNumber, 3);
+      expect(controller.stepProgress, closeTo(0.8, 0.001));
+      expect(
+        controller.browserVaultItems.map((e) => e.primaryLabel),
+        containsAll(['Digital Certificate', "Server's Public Key"]),
+      );
+
+      // Pause/Resume and speed scaling
+      controller.togglePause();
+      expect(controller.isPaused, isTrue);
+      controller.setPlaybackSpeed(0.5);
+      expect(
+        controller.scaledDuration(const Duration(milliseconds: 5000)),
+        const Duration(milliseconds: 10000),
+      );
+      controller.togglePause();
+      expect(controller.isPaused, isFalse);
+
+      // Step 4..7 progression
+      controller.nextStep();
+      controller.updateProgress(0.5);
+      expect(controller.isCaScanning, isTrue);
+      controller.updateProgress(0.9);
+      expect(controller.isBrowserVerified, isTrue);
+
+      controller.nextStep();
+      controller.updateProgress(0.3);
+      expect(
+        controller.browserVaultItems.map((e) => e.primaryLabel),
+        contains('Common Key'),
+      );
+
+      controller.nextStep();
+      controller.updateProgress(0.75);
+      expect(controller.isSyncedCommonKey, isTrue);
+      expect(
+        controller.serverVaultItems.map((e) => e.primaryLabel),
+        contains('Common Key'),
+      );
+
+      controller.nextStep();
+      expect(controller.stepNumber, 7);
+      expect(controller.canGoNext, isFalse);
+
+      controller.dispose();
+    });
+  });
+
+  group('TLS Handshake UI, Pause/Resume, AR/EN & Responsive Layout', () {
+    Future<SimulationController> pumpApp(
+      WidgetTester tester,
+      Size size,
+    ) async {
+      final controller = SimulationController();
+      addTearDown(controller.dispose);
+
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(TlsHandshakeApp(controller: controller));
+      await tester.pump(const Duration(milliseconds: 50));
+      return controller;
+    }
+
+    testWidgets(
+        'Pause/Resume freezes animation at exact frame and Spacebar toggles it',
+        (tester) async {
+      final controller = await pumpApp(tester, const Size(1280, 720));
+
+      // Advance partway through Step 1 (5600ms base duration)
+      await tester.pump(const Duration(milliseconds: 2200));
+      final progressBeforePause = controller.stepProgress;
+      expect(progressBeforePause, greaterThan(0.25));
+      expect(progressBeforePause, lessThan(0.7));
+
+      // Click Pause button
+      await tester.tap(find.text('إيقاف مؤقت'));
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(controller.isPaused, isTrue);
+      expect(find.text('متوقف مؤقتاً'), findsOneWidget);
+      expect(find.text('استئناف'), findsOneWidget);
+
+      // Advance virtual time while paused: progress must remain frozen
+      await tester.pump(const Duration(milliseconds: 2500));
+      expect(controller.stepProgress, closeTo(progressBeforePause, 0.001));
+
+      // Resume with Spacebar: progress continues smoothly from paused frame
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(controller.isPaused, isFalse);
+      expect(find.text('متوقف مؤقتاً'), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 1400));
+      expect(controller.stepProgress, greaterThan(progressBeforePause + 0.15));
+    });
+
+    testWidgets(
+        'toggles AR/EN without resetting step and runs all 7 steps + modal in EN',
+        (tester) async {
+      final controller = await pumpApp(tester, const Size(1280, 720));
+
+      // Navigate to Step 3 in Arabic
+      await tester.tap(find.text('3'));
+      await tester.pump(const Duration(milliseconds: 4200));
+      expect(find.text('الخطوة 3 من 7'), findsOneWidget);
+      expect(find.text('المتصفح'), findsOneWidget);
+
+      // Switch to EN via HeaderBar toggle
+      await tester.tap(find.text('EN'));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(controller.language, AppLanguage.en);
+      expect(controller.stepNumber, 3);
+      expect(find.text('Step 3 of 7'), findsOneWidget);
+      expect(find.text('Browser'), findsOneWidget);
+      expect(find.text('Web Server'), findsOneWidget);
+      expect(find.text('Certificate Authority (CA)'), findsOneWidget);
+      expect(find.text('Eavesdropper'), findsOneWidget);
+
+      // Confirm Directionality switched to LTR
+      final dir = Directionality.of(tester.element(find.text('Step 3 of 7')));
+      expect(dir, TextDirection.ltr);
+
+      // Test speed selector 0.5x
+      await tester.tap(find.text('0.5x'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(controller.playbackSpeed, 0.5);
+
+      // Navigate to Step 7 in English and open SpeedComparisonModal
+      await tester.tap(find.text('7'));
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(find.text('Step 7 of 7'), findsOneWidget);
+
+      await tester.tap(find.text('Why not use Public Key for all data?'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(SpeedComparisonModal), findsOneWidget);
+      expect(find.text('Common Key (Symmetric / AES)'), findsOneWidget);
+      expect(find.text('Public Key (Asymmetric / RSA)'), findsOneWidget);
+
+      await tester.tap(find.text('Got it!'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byType(SpeedComparisonModal), findsNothing);
+    });
+
+    testWidgets(
+        'renders cleanly with zero overflows across desktop and tablet in AR and EN',
+        (tester) async {
+      await pumpApp(tester, const Size(1440, 900));
+      await tester.tap(find.text('4'));
+      await tester.pump(const Duration(milliseconds: 4200));
+      expect(find.text('الخطوة 4 من 7'), findsOneWidget);
+
+      // Switch to EN and resize to tablet 800x1024
+      await tester.tap(find.text('EN'));
+      await tester.pump(const Duration(milliseconds: 50));
+      tester.view.physicalSize = const Size(800, 1024);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Step 4 of 7'), findsOneWidget);
+
+      await tester.tap(find.text('6'));
+      await tester.pump(const Duration(milliseconds: 4500));
+      expect(find.text('Step 6 of 7'), findsOneWidget);
+    });
+  });
+}

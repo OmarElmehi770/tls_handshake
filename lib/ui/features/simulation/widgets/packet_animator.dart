@@ -1,0 +1,798 @@
+import 'dart:math' as math;
+import 'dart:ui' show PathMetric;
+
+import 'package:flutter/material.dart';
+import 'package:tls_handshake/data/app_strings.dart';
+import 'package:tls_handshake/domain/models/app_language.dart';
+import 'package:tls_handshake/ui/core/theme/app_theme.dart';
+
+/// Shared geometry for [NetworkPathsPainter] and [PacketAnimator] so every
+/// animated packet follows the exact wire coordinates drawn on the canvas.
+@immutable
+class StageGeometry {
+  const StageGeometry({
+    required this.serverWireAnchor,
+    required this.browserWireAnchor,
+    required this.caLeftAnchor,
+    required this.caRightAnchor,
+    required this.browserCaAnchor,
+    required this.serverCaAnchor,
+    required this.wireMidpoint,
+    required this.hackerTapAnchor,
+  });
+
+  final Offset serverWireAnchor;
+  final Offset browserWireAnchor;
+  final Offset caLeftAnchor;
+  final Offset caRightAnchor;
+  final Offset browserCaAnchor;
+  final Offset serverCaAnchor;
+  final Offset wireMidpoint;
+  final Offset hackerTapAnchor;
+
+  /// Quadratic control point for Browser <-> CA curve.
+  Offset get browserToCaControl => Offset(
+        (browserCaAnchor.dx + caRightAnchor.dx) * 0.52 + 18,
+        (browserCaAnchor.dy + caRightAnchor.dy) * 0.45,
+      );
+
+  /// Quadratic control point for Server <-> CA trust curve.
+  Offset get serverToCaControl => Offset(
+        (serverCaAnchor.dx + caLeftAnchor.dx) * 0.48 - 18,
+        (serverCaAnchor.dy + caLeftAnchor.dy) * 0.45,
+      );
+
+  /// Evaluates a quadratic Bezier curve at [t] in [0..1].
+  static Offset evalQuadratic(Offset p0, Offset p1, Offset p2, double t) {
+    final u = 1.0 - t;
+    return Offset(
+      u * u * p0.dx + 2 * u * t * p1.dx + t * t * p2.dx,
+      u * u * p0.dy + 2 * u * t * p1.dy + t * t * p2.dy,
+    );
+  }
+}
+
+/// Draws the animated dashed network wires, CA trust curves, wire-tap drop
+/// line, and luminous comet trails behind moving packets.
+class NetworkPathsPainter extends CustomPainter {
+  NetworkPathsPainter({
+    required this.geometry,
+    required this.stepNumber,
+    required this.stepProgress,
+    required this.ambientValue,
+  });
+
+  final StageGeometry geometry;
+  final int stepNumber;
+  final double stepProgress;
+  final double ambientValue;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final mainWireColor = _mainWireColor();
+
+    // 1. Subtle CA <-> Server trust line (shows CA originally signed Server cert).
+    final serverCaPath = Path()
+      ..moveTo(geometry.serverCaAnchor.dx, geometry.serverCaAnchor.dy)
+      ..quadraticBezierTo(
+        geometry.serverToCaControl.dx,
+        geometry.serverToCaControl.dy,
+        geometry.caLeftAnchor.dx,
+        geometry.caLeftAnchor.dy,
+      );
+    _drawDashedPath(
+      canvas,
+      serverCaPath,
+      color: AppColors.certificate.withValues(
+        alpha: stepNumber == 3 || stepNumber == 4 ? 0.38 : 0.16,
+      ),
+      strokeWidth: 1.5,
+      dashLength: 6,
+      gapLength: 7,
+      phase: ambientValue * 78,
+    );
+
+    // 2. Browser <-> CA verification curve.
+    final browserCaPath = Path()
+      ..moveTo(geometry.browserCaAnchor.dx, geometry.browserCaAnchor.dy)
+      ..quadraticBezierTo(
+        geometry.browserToCaControl.dx,
+        geometry.browserToCaControl.dy,
+        geometry.caRightAnchor.dx,
+        geometry.caRightAnchor.dy,
+      );
+    final bool isCaActive = stepNumber == 4;
+    final Color caWireColor = isCaActive
+        ? (stepProgress > 0.62 ? AppColors.commonKey : AppColors.certificate)
+        : AppColors.certificate.withValues(alpha: 0.2);
+
+    if (isCaActive) {
+      canvas.drawPath(
+        browserCaPath,
+        Paint()
+          ..color = caWireColor.withValues(alpha: 0.22)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 7
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+      );
+    }
+    _drawDashedPath(
+      canvas,
+      browserCaPath,
+      color: caWireColor.withValues(alpha: isCaActive ? 0.95 : 0.24),
+      strokeWidth: isCaActive ? 2.4 : 1.5,
+      dashLength: 8,
+      gapLength: 6,
+      phase: -ambientValue * 96,
+    );
+
+    // 3. Main Browser <-> Server wire (dual track in Step 7).
+    if (stepNumber == 7) {
+      final upperA = geometry.serverWireAnchor.translate(0, -20);
+      final upperB = geometry.browserWireAnchor.translate(0, -20);
+      final lowerA = geometry.serverWireAnchor.translate(0, 20);
+      final lowerB = geometry.browserWireAnchor.translate(0, 20);
+      _drawGlowingWire(canvas, upperA, upperB, AppColors.commonKey, 90);
+      _drawGlowingWire(canvas, lowerB, lowerA, AppColors.commonKey, 90);
+    } else {
+      _drawGlowingWire(
+        canvas,
+        geometry.serverWireAnchor,
+        geometry.browserWireAnchor,
+        mainWireColor,
+        stepNumber == 3 ? 90 : -90,
+      );
+    }
+
+    // 4. Vertical wire-tap line down to HackerOverlay.
+    final tapPath = Path()
+      ..moveTo(geometry.wireMidpoint.dx, geometry.wireMidpoint.dy)
+      ..lineTo(geometry.hackerTapAnchor.dx, geometry.hackerTapAnchor.dy);
+    final tapColor = stepNumber == 1
+        ? AppColors.danger.withValues(alpha: 0.78)
+        : AppColors.textSecondary.withValues(alpha: 0.42);
+    _drawDashedPath(
+      canvas,
+      tapPath,
+      color: tapColor,
+      strokeWidth: stepNumber == 1 ? 2.0 : 1.4,
+      dashLength: 4,
+      gapLength: 4,
+      phase: ambientValue * 48,
+    );
+
+    // Wire-tap junction dot.
+    canvas.drawCircle(
+      geometry.wireMidpoint,
+      4.5,
+      Paint()
+        ..color = stepNumber == 1 ? AppColors.danger : AppColors.surfaceElevated,
+    );
+    canvas.drawCircle(
+      geometry.wireMidpoint,
+      4.5,
+      Paint()
+        ..color = stepNumber == 1 ? AppColors.danger : AppColors.border
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5,
+    );
+
+    // 5. Luminous comet trail for the currently flying single packet.
+    _drawActiveTrail(canvas);
+  }
+
+  Color _mainWireColor() {
+    switch (stepNumber) {
+      case 1:
+        return AppColors.danger;
+      case 2:
+        return AppColors.clientHello;
+      case 3:
+        return AppColors.publicKey;
+      case 4:
+        return AppColors.border;
+      case 5:
+        return AppColors.publicKey;
+      case 6:
+      case 7:
+        return AppColors.commonKey;
+      default:
+        return AppColors.publicKey;
+    }
+  }
+
+  void _drawGlowingWire(
+    Canvas canvas,
+    Offset start,
+    Offset end,
+    Color color,
+    double speed,
+  ) {
+    final path = Path()
+      ..moveTo(start.dx, start.dy)
+      ..lineTo(end.dx, end.dy);
+
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color.withValues(alpha: 0.18)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 8
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+    );
+    _drawDashedPath(
+      canvas,
+      path,
+      color: color.withValues(alpha: 0.88),
+      strokeWidth: 2.3,
+      dashLength: 9,
+      gapLength: 6,
+      phase: ambientValue * speed,
+    );
+  }
+
+  void _drawActiveTrail(Canvas canvas) {
+    Offset? head;
+    Offset? tail;
+    Color trailColor = AppColors.publicKey;
+
+    if (stepNumber == 1 && stepProgress >= 0.05 && stepProgress <= 0.88) {
+      final t = ((stepProgress - 0.05) / 0.80).clamp(0.0, 1.0);
+      final tTail = (t - 0.14).clamp(0.0, 1.0);
+      head = Offset.lerp(
+        geometry.browserWireAnchor,
+        geometry.serverWireAnchor,
+        t,
+      );
+      tail = Offset.lerp(
+        geometry.browserWireAnchor,
+        geometry.serverWireAnchor,
+        tTail,
+      );
+      trailColor = AppColors.danger;
+    } else if (stepNumber == 2 &&
+        stepProgress >= 0.05 &&
+        stepProgress <= 0.88) {
+      final t = ((stepProgress - 0.05) / 0.80).clamp(0.0, 1.0);
+      final tTail = (t - 0.14).clamp(0.0, 1.0);
+      head = Offset.lerp(
+        geometry.browserWireAnchor,
+        geometry.serverWireAnchor,
+        t,
+      );
+      tail = Offset.lerp(
+        geometry.browserWireAnchor,
+        geometry.serverWireAnchor,
+        tTail,
+      );
+      trailColor = AppColors.clientHello;
+    } else if (stepNumber == 3 &&
+        stepProgress >= 0.05 &&
+        stepProgress <= 0.78) {
+      final t = ((stepProgress - 0.05) / 0.70).clamp(0.0, 1.0);
+      final tTail = (t - 0.14).clamp(0.0, 1.0);
+      head = Offset.lerp(
+        geometry.serverWireAnchor,
+        geometry.browserWireAnchor,
+        t,
+      );
+      tail = Offset.lerp(
+        geometry.serverWireAnchor,
+        geometry.browserWireAnchor,
+        tTail,
+      );
+      trailColor = AppColors.publicKey;
+    } else if (stepNumber == 4) {
+      if (stepProgress <= 0.36) {
+        final t = (stepProgress / 0.34).clamp(0.0, 1.0);
+        final tTail = (t - 0.18).clamp(0.0, 1.0);
+        head = StageGeometry.evalQuadratic(
+          geometry.browserCaAnchor,
+          geometry.browserToCaControl,
+          geometry.caRightAnchor,
+          t,
+        );
+        tail = StageGeometry.evalQuadratic(
+          geometry.browserCaAnchor,
+          geometry.browserToCaControl,
+          geometry.caRightAnchor,
+          tTail,
+        );
+        trailColor = AppColors.certificate;
+      } else if (stepProgress >= 0.62 && stepProgress <= 0.90) {
+        final t = ((stepProgress - 0.62) / 0.26).clamp(0.0, 1.0);
+        final tTail = (t - 0.18).clamp(0.0, 1.0);
+        head = StageGeometry.evalQuadratic(
+          geometry.caRightAnchor,
+          geometry.browserToCaControl,
+          geometry.browserCaAnchor,
+          t,
+        );
+        tail = StageGeometry.evalQuadratic(
+          geometry.caRightAnchor,
+          geometry.browserToCaControl,
+          geometry.browserCaAnchor,
+          tTail,
+        );
+        trailColor = AppColors.commonKey;
+      }
+    } else if (stepNumber == 5 &&
+        stepProgress >= 0.46 &&
+        stepProgress <= 0.96) {
+      final t = ((stepProgress - 0.46) / 0.48).clamp(0.0, 1.0);
+      final tTail = (t - 0.15).clamp(0.0, 1.0);
+      head = Offset.lerp(
+        geometry.browserWireAnchor,
+        geometry.serverWireAnchor,
+        t,
+      );
+      tail = Offset.lerp(
+        geometry.browserWireAnchor,
+        geometry.serverWireAnchor,
+        tTail,
+      );
+      trailColor = AppColors.publicKey;
+    }
+
+    if (head != null && tail != null && (head - tail).distance > 2) {
+      final paint = Paint()
+        ..shader = LinearGradient(
+          colors: [
+            trailColor.withValues(alpha: 0.0),
+            trailColor.withValues(alpha: 0.85),
+          ],
+        ).createShader(Rect.fromPoints(tail, head))
+        ..strokeWidth = 5
+        ..strokeCap = StrokeCap.round
+        ..style = PaintingStyle.stroke;
+      canvas.drawLine(tail, head, paint);
+    }
+  }
+
+  void _drawDashedPath(
+    Canvas canvas,
+    Path path, {
+    required Color color,
+    required double strokeWidth,
+    required double dashLength,
+    required double gapLength,
+    required double phase,
+  }) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = strokeWidth
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    final step = dashLength + gapLength;
+    for (final PathMetric metric in path.computeMetrics()) {
+      final length = metric.length;
+      double start = ((phase % step) + step) % step - step;
+      while (start < length) {
+        final s = math.max(0.0, start);
+        final e = math.min(length, start + dashLength);
+        if (e > s) {
+          canvas.drawPath(metric.extractPath(s, e), paint);
+        }
+        start += step;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant NetworkPathsPainter oldDelegate) {
+    return oldDelegate.stepNumber != stepNumber ||
+        oldDelegate.stepProgress != stepProgress ||
+        oldDelegate.ambientValue != ambientValue ||
+        oldDelegate.geometry != geometry;
+  }
+}
+
+/// Renders floating animated packets along the active network paths.
+class PacketAnimator extends StatelessWidget {
+  const PacketAnimator({
+    super.key,
+    required this.geometry,
+    required this.stepNumber,
+    required this.stepProgress,
+    required this.ambientValue,
+    required this.language,
+  });
+
+  final StageGeometry geometry;
+  final int stepNumber;
+  final double stepProgress;
+  final double ambientValue;
+  final AppLanguage language;
+
+  @override
+  Widget build(BuildContext context) {
+    final children = <Widget>[];
+
+    switch (stepNumber) {
+      case 1:
+        if (stepProgress >= 0.04 && stepProgress <= 0.94) {
+          final t = ((stepProgress - 0.05) / 0.80).clamp(0.0, 1.0);
+          final pos = Offset.lerp(
+            geometry.browserWireAnchor,
+            geometry.serverWireAnchor,
+            Curves.easeInOut.transform(t),
+          )!;
+          children.add(
+            _positionedPacket(
+              pos,
+              _PacketBadge(
+                icon: Icons.lock_open_rounded,
+                label: 'password=1234',
+                subLabel: AppStrings.packetHttpSub.resolve(language),
+                color: AppColors.danger,
+                language: language,
+                forceMonoLabel: true,
+              ),
+            ),
+          );
+        }
+      case 2:
+        if (stepProgress >= 0.04 && stepProgress <= 0.94) {
+          final t = ((stepProgress - 0.05) / 0.80).clamp(0.0, 1.0);
+          final pos = Offset.lerp(
+            geometry.browserWireAnchor,
+            geometry.serverWireAnchor,
+            Curves.easeInOut.transform(t),
+          )!;
+          children.add(
+            _positionedPacket(
+              pos,
+              _PacketBadge(
+                icon: Icons.handshake_rounded,
+                label: AppStrings.packetClientHelloTitle.resolve(language),
+                subLabel: AppStrings.packetClientHelloSub.resolve(language),
+                color: AppColors.clientHello,
+                language: language,
+              ),
+            ),
+          );
+        }
+      case 3:
+        if (stepProgress >= 0.04 && stepProgress <= 0.86) {
+          final t = ((stepProgress - 0.05) / 0.70).clamp(0.0, 1.0);
+          final pos = Offset.lerp(
+            geometry.serverWireAnchor,
+            geometry.browserWireAnchor,
+            Curves.easeInOut.transform(t),
+          )!;
+          children.add(
+            _positionedPacket(
+              pos,
+              _BundledCertAndKeyPacket(language: language),
+            ),
+          );
+        }
+      case 4:
+        if (stepProgress <= 0.38) {
+          final t = (stepProgress / 0.34).clamp(0.0, 1.0);
+          final pos = StageGeometry.evalQuadratic(
+            geometry.browserCaAnchor,
+            geometry.browserToCaControl,
+            geometry.caRightAnchor,
+            Curves.easeInOut.transform(t),
+          );
+          children.add(
+            _positionedPacket(
+              pos,
+              _PacketBadge(
+                icon: Icons.policy_rounded,
+                label: AppStrings.packetCaQueryTitle.resolve(language),
+                subLabel: AppStrings.packetCaQuerySub.resolve(language),
+                color: AppColors.certificate,
+                language: language,
+              ),
+            ),
+          );
+        } else if (stepProgress >= 0.62 && stepProgress <= 0.94) {
+          final t = ((stepProgress - 0.62) / 0.26).clamp(0.0, 1.0);
+          final pos = StageGeometry.evalQuadratic(
+            geometry.caRightAnchor,
+            geometry.browserToCaControl,
+            geometry.browserCaAnchor,
+            Curves.easeInOut.transform(t),
+          );
+          children.add(
+            _positionedPacket(
+              pos,
+              _PacketBadge(
+                icon: Icons.verified_rounded,
+                label: AppStrings.packetCaReplyTitle.resolve(language),
+                subLabel: AppStrings.packetCaReplySub.resolve(language),
+                color: AppColors.commonKey,
+                language: language,
+              ),
+            ),
+          );
+        }
+      case 5:
+        if (stepProgress >= 0.44 && stepProgress <= 0.98) {
+          final t = ((stepProgress - 0.46) / 0.48).clamp(0.0, 1.0);
+          final pos = Offset.lerp(
+            geometry.browserWireAnchor,
+            geometry.serverWireAnchor,
+            Curves.easeInOut.transform(t),
+          )!;
+          children.add(
+            _positionedPacket(
+              pos,
+              _PacketBadge(
+                icon: Icons.lock_rounded,
+                label: AppStrings.packetEncBoxTitle.resolve(language),
+                subLabel: AppStrings.packetEncBoxSub.resolve(language),
+                color: AppColors.publicKey,
+                secondaryAccent: AppColors.commonKey,
+                language: language,
+              ),
+            ),
+          );
+        }
+      case 6:
+        if (stepProgress >= 0.58) {
+          children.add(
+            _positionedPacket(
+              geometry.wireMidpoint,
+              _PacketBadge(
+                icon: Icons.sync_lock_rounded,
+                label: AppStrings.packetSyncTitle.resolve(language),
+                subLabel: AppStrings.packetSyncSub.resolve(language),
+                color: AppColors.commonKey,
+                language: language,
+              ),
+            ),
+          );
+        }
+      case 7:
+        children.addAll(_buildStep7BiDirectionalPackets());
+    }
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: children,
+    );
+  }
+
+  List<Widget> _buildStep7BiDirectionalPackets() {
+    // 3 evenly spaced, slower bi-directional packets so students can visually
+    // track: readable plaintext -> encrypted ciphertext -> decrypted plaintext.
+    const specs = [
+      (
+        plain: 'login=omar',
+        cipher: 'x8#k2!pQ',
+        toServer: true,
+        offset: 0.0,
+      ),
+      (
+        plain: 'balance=5000',
+        cipher: 'm9\$vL4@z',
+        toServer: false,
+        offset: 0.33,
+      ),
+      (
+        plain: 'order=confirmed',
+        cipher: 'q3&W7*nR',
+        toServer: true,
+        offset: 0.66,
+      ),
+    ];
+
+    final widgets = <Widget>[];
+    for (final spec in specs) {
+      final phase = (ambientValue + spec.offset) % 1.0;
+      final start = spec.toServer
+          ? geometry.browserWireAnchor.translate(0, -20)
+          : geometry.serverWireAnchor.translate(0, 20);
+      final end = spec.toServer
+          ? geometry.serverWireAnchor.translate(0, -20)
+          : geometry.browserWireAnchor.translate(0, 20);
+      final pos = Offset.lerp(start, end, phase)!;
+
+      final bool isEncryptedOnWire = phase > 0.22 && phase < 0.78;
+      widgets.add(
+        _positionedPacket(
+          pos,
+          _PacketBadge(
+            icon: isEncryptedOnWire ? Icons.lock_rounded : Icons.vpn_key_rounded,
+            label: isEncryptedOnWire ? spec.cipher : spec.plain,
+            subLabel: isEncryptedOnWire
+                ? AppStrings.packetEncryptedState.resolve(language)
+                : AppStrings.packetDecryptedState.resolve(language),
+            color: AppColors.commonKey,
+            language: language,
+            compact: true,
+            forceMonoLabel: true,
+          ),
+        ),
+      );
+    }
+    return widgets;
+  }
+
+  Widget _positionedPacket(Offset center, Widget child) {
+    return Positioned(
+      left: center.dx - 124,
+      top: center.dy - 24,
+      width: 248,
+      height: 48,
+      child: IgnorePointer(
+        child: Center(child: child),
+      ),
+    );
+  }
+}
+
+class _PacketBadge extends StatelessWidget {
+  const _PacketBadge({
+    required this.icon,
+    required this.label,
+    required this.subLabel,
+    required this.color,
+    required this.language,
+    this.secondaryAccent,
+    this.compact = false,
+    this.forceMonoLabel = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final String subLabel;
+  final Color color;
+  final AppLanguage language;
+  final Color? secondaryAccent;
+  final bool compact;
+  final bool forceMonoLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: language.textDirection,
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 10,
+          vertical: compact ? 4 : 6,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceDeep.withValues(alpha: 0.96),
+          borderRadius: BorderRadius.circular(11),
+          border: Border.all(color: color, width: 1.5),
+          boxShadow: [
+            BoxShadow(
+              color: color.withValues(alpha: 0.35),
+              blurRadius: 12,
+              spreadRadius: 1,
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: compact ? 13 : 15, color: secondaryAccent ?? color),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: forceMonoLabel
+                        ? AppFonts.mono(
+                            fontSize: compact ? 10.5 : 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          )
+                        : AppFonts.ui(
+                            language,
+                            fontSize: compact ? 10.5 : 11,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                  ),
+                  Text(
+                    subLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppFonts.ui(
+                      language,
+                      fontSize: compact ? 8.5 : 9,
+                      fontWeight: FontWeight.w600,
+                      color: color,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BundledCertAndKeyPacket extends StatelessWidget {
+  const _BundledCertAndKeyPacket({required this.language});
+
+  final AppLanguage language;
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: language.textDirection,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceDeep.withValues(alpha: 0.96),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.publicKey, width: 1.5),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.publicKey.withValues(alpha: 0.35),
+              blurRadius: 12,
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.workspace_premium_rounded,
+              size: 14,
+              color: AppColors.certificate,
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                AppStrings.packetCertLabel.resolve(language),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppFonts.ui(
+                  language,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.certificate,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                '+',
+                style: AppFonts.mono(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ),
+            const Icon(
+              Icons.vpn_key_rounded,
+              size: 14,
+              color: AppColors.publicKey,
+            ),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                AppStrings.packetPubKeyLabel.resolve(language),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppFonts.ui(
+                  language,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.publicKey,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
